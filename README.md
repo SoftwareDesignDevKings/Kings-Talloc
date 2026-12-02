@@ -2,7 +2,7 @@
 
 [![CI Pipeline](https://img.shields.io/badge/CI%20Pipeline-Passing-brightgreen?style=for-the-badge&logo=github-actions&logoColor=white)](https://github.com/SoftwareDesignDevKings/Kings-Talloc/actions)
 [![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com)
-[![Next.js](https://img.shields.io/badge/Next.js-15.5.7-000000?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org)
+[![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://console.firebase.google.com/u/1/project/kings-talloc-1f638/overview)
 
 Kings-Talloc is a Tutor Allocation Web App developed by tutors in the CST Department.
@@ -28,65 +28,70 @@ npm install
 ### Running the App
 
 ```bash
-npm run dev
+npm run dev:emulator
 ```
 
-The app will be available at `http://localhost:3000`
+The app will be available at `http://localhost:3000`. See [Development with Firebase Emulator](#development-with-firebase-emulator) for how local runs connect to Firebase.
 
 ### Testing
 
 ```bash
-# run all tests
+# run Jest unit tests, Firebase emulator tests and Playwright e2e tests
 npm run test:all
 
-# run Jest tests only
+# run Jest unit tests only
 npm run test
 
-# run Firebase emulator tests only
+# run Firestore rules and scheduling transaction tests against the emulator
 npm run test:firebase
+
+# run Playwright browser tests against the emulators
+npm run test:e2e
+
+# run the Work bookings and weekly timesheet browser tests (separate emulator ports)
+npm run test:e2e:work-hours
+
+# run ESLint
+npm run lint
 ```
+
+The Firebase and Playwright suites start the emulators themselves through `firebase emulators:exec` (the Firebase CLI is a dev dependency). The emulators need Java; CI uses Java 21.
 
 ---
 
 ## Development with Firebase Emulator
 
-> [!IMPORTANT]
-> When developing locally with the Firebase emulator, you **must** uncomment the emulator connection code to avoid touching the production database.
+When `NODE_ENV` is `development` (as it is under `npm run dev`), the app connects to the Firebase emulators automatically. There is no code to uncomment.
 
-### Running with Emulator
+- **Browser:** `src/firestore/firestoreClient.js` connects Firestore and Auth to the emulators.
+- **Server:** `src/firestore/firestoreAdmin.js` sets `FIRESTORE_EMULATOR_HOST` and `FIREBASE_AUTH_EMULATOR_HOST` before the Admin SDK starts, so API routes use the emulators too.
+- **Hosts:** Firestore `127.0.0.1:8080` and Auth `127.0.0.1:9099`, unless `NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST` or `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` is set.
 
-```bash
-npm run dev:emulator
-```
+### Running locally
 
-This command starts both the Next.js frontend server and the Firebase emulator suite from the `devEmulator.sh` shell script.
+| Command | What it does |
+|---------|--------------|
+| `npm run dev:emulator` | Runs `devEmulator.sh`. Starts the Firestore and Auth emulators with `firebase/firebase.emulator.json` and project `demo-talloc`, waits for them, then runs `npm run dev`. |
+| `npm run dev` | Starts only the Next.js dev server. It still points at the emulator hosts above, so start the emulators yourself first. |
 
-### Configuration Required
+`firebase/firebase.emulator.json` uses `firebase/firestore.emulator.rules`, which allows all reads and writes. Use `npm run test:firebase` to check the real rules.
 
-Before running the emulator, **uncomment** the following section in `src/firestore/firestoreClient.js:53-65`:
+`devEmulator.sh` and the e2e scripts use the project ID `demo-talloc`. Set `NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-talloc` locally to match.
 
-```javascript
-// Connect to emulators in development mode (client-side only)
-if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
-    try {
-        connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-        connectFirestoreEmulator(db, '127.0.0.1', 8080);
-        console.log('Connected to Firebase emulators');
-    } catch (error) {
-        // Ignore "already started" errors (hot reload)
-        if (!error.message.includes('already been started')) {
-            console.error('Emulator connection failed:', error.message);
-        }
-    }
-}
-```
+### Development logins
 
-**Why this matters:**
-- With emulator code uncommented: All Firebase operations run against the local emulator
-- With emulator code commented: Operations run against the **production database**. 
+In development the login page also lists passwordless development accounts, such as **Teacher + Admin**, **Tutor**, **Coach** and **Student**. They are defined in `src/lib/security/testUsers.js`. The first sign-in to an empty emulator creates each profile with the roles listed there. These logins do not exist in production builds.
+
+### Production safety
 
 > [!WARNING]
-> Always remember to keep this code commented when deploying or running in production mode to ensure the app connects to the live Firebase instance.
+> Only a development run (`NODE_ENV=development`) selects the emulators. A production-mode run on your machine (`npm run build && npm start`) uses whatever Firebase project and credentials are in your environment, and with production values it reads and writes the **live database**.
+>
+> Production environment values on a development machine also reach live services in `npm run dev`:
+> - The shared Redis cache (`KV_REST_API_URL`, `KV_REST_API_TOKEN`) is used in every mode, including development.
+> - The dashboard's **Email Shift Notifications** button (`/api/send-emails`) uses the signed-in user's Microsoft token, so after a Microsoft sign-in it sends real email.
+>
+> Keep production values out of your local env files.
 
 ---
 
@@ -100,11 +105,11 @@ Built with Next.js and Firebase Firestore, the system provides real-time updates
 
 ## Features
 Kings-Talloc is built with React Big Calendar. 
-Old version was styled using tailwind CSS and now integrated with Bootstrap for responsiveness and accessibility features. 
+The UI uses Bootstrap (loaded in the root layout) together with Untitled UI components in `src/components/untitled`, which are built with Tailwind CSS and React Aria (see that folder's README).
 
 ### NextAuth
-- Student, Tutor, and Teacher roles assigned after MS OAuth login. 
-- Manual assignment of roles from 'Teacher' as ICT scope does not give role identity. 
+- Roles are `admin`, `teacher`, `tutor`, `coach` and `student`. An account has a default role and can hold additional roles. Accounts with admin access can switch between the admin view and the view for their default role.
+- A first MS OAuth login creates a `student` account. Admins assign other roles in **Manage Users**, as ICT scope does not give role identity. 
     - Entra Tennant restricted to `@kings.edu.au | @student.kings.edu.au` domains only
 
 - Integrated with Firebase Auth to ensure only users of the app can access the firestore database.
@@ -113,16 +118,16 @@ Old version was styled using tailwind CSS and now integrated with Bootstrap for 
 ### Scheduling & Calendar
 Built with React Big Calendar
 - Drag-and-drop event management
-- Tutor availability tracking (tutoring, coaching, work)
+- Tutor and coach availability tracking
 - Student session requests with teacher approval workflow
 - Real-time event updates via Firestore listeners
 
 ### Event Management
 
-- Create, edit, and delete tutoring/coaching sessions
+- Create, edit, and delete Work and Coaching events, including weekly and fortnightly recurring events
 - Track event completion status and hours
-- Student confirmation system for group sessions
-- Filter events by tutor, subject, and availability type
+- Group sessions with several students
+- Filter events by tutor and work type
 
 ### Pending request notifications
 
@@ -142,15 +147,14 @@ npx playwright test tests/e2e/request-notifications.test.js --project=admin-test
 
 ### Dashboard & Analytics
 - Role-specific overview cards showing upcoming events, pending approvals, and completion stats
-- Weekly hours tracking for tutors (tutoring vs coaching)
-- Active tutor utilisation and subject distribution for teachers
-- Quick approval dropdown for pending student requests
+- Weekly hours tracking (Work vs Coaching)
+- Pending Approvals card for student requests
 
 ### Data Management
 
-- Subject and class management
+- Canvas class lists and Canvas course sync (admins choose which courses are synced)
 - User role administration
-- Hours summary and CSV export
+- Hours summary with CSV export and weekly Word timesheets
 - Firebase Firestore real-time database
 
 ---
@@ -165,10 +169,10 @@ npx playwright test tests/e2e/request-notifications.test.js --project=admin-test
 **Pipeline Steps:**
 
 - **Linting**: ESLint checks on every push/PR
-- **Testing**: Jest unit tests and Firebase emulator security rules tests
+- **Testing**: Jest unit tests, Firebase emulator rules and transaction tests, and Playwright browser tests
 - **Deployment**: Automatic deployment to Vercel on pushes to `main`
-- **Firestore rules**: After successful `main` CI, deploy and verify the rules in
-  `firebase/firestore.rules` using a dedicated, keyless Google identity. Complete the
+- **Firestore rules**: After successful `main` CI, deploy and verify the selected rules stage
+  (`firebase/firestore.compat.rules` or `firebase/firestore.rules`) using a dedicated, keyless Google identity. Complete the
   [one-time connection](docs/firestore-rules-deployment.md) before enabling the workflow.
   That guide also covers Vercel release ordering, emergency console edits, and rollback.
 
@@ -196,16 +200,6 @@ npx playwright test tests/e2e/request-notifications.test.js --project=admin-test
 > [!NOTE]
 > The following improvements are planned for future development:
 
-**1. React Big Calendar Performance** ✅ **(Resolved)**
-- ~~Initial design was `/dashboard` was designed around SPA (initial slow load time, fast interactivity after Next.js hydrates the app).~~
-- ~~Components for `CalendarWrapper` and `TutorHoursSummary` could be split into seperate page.jsx.~~
-- **Status**: Migrated to Next.js app router with separate pages (`/calendar`, `/tutorHours`)
-- **Future optimisation**: Split Firestore fetches into date ranges rather than fetching all events at once for improved performance with large datasets
-
-**2. Context Provider Optimisation**
+**1. Context Provider Optimisation**
 - Multiple nested providers may cause unnecessary re-renders
 - Consider consolidating or memoising provider values
-
-**3. Styling**
-- Bootstrap was integrated to quickly develop a responsive UI for the redesign of the old app. 
-- Migration completely away from tailwind to bootstrap will speed up load times as there will be no CSS styles conflicting with bootstrap. 
