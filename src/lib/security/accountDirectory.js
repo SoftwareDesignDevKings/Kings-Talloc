@@ -3,7 +3,7 @@ import { adminDb } from '@/firestore/firestoreAdmin';
 import { bumpCacheGroup, cached } from '@/lib/cache/sharedCache';
 
 // Only what the User Roles page shows and edits; never auth versions or secrets.
-const FIELDS = ['email', 'name', 'role', 'defaultRole', 'userRoles', 'disabled', 'requestNotificationsEnabled', 'tutorCoverage', 'tutorCoverageKeys'];
+const FIELDS = ['email', 'name', 'role', 'defaultRole', 'userRoles', 'disabled', 'requestNotificationsEnabled', 'tutorCoverage', 'tutorCoverageKeys', 'schoolId', 'yearLevel'];
 
 /**
  * Every account for the admin User Roles page. Cached so repeat visits don't

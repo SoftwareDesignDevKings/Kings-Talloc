@@ -6,6 +6,8 @@ import { accountRoles, accountVersion, findAccountProfile, invalidateCurrentAcco
 import { invalidateAvailability } from '@/lib/scheduling/availabilityCache';
 import { rebuildStudentTutorEligibility } from '@/lib/canvas/tutorEligibility';
 import { invalidateAccountDirectory, readAccountDirectory } from '@/lib/security/accountDirectory';
+import { invalidateSchoolDirectory } from '@/lib/schools/schoolDirectory';
+import { cleanStudentLink } from '@/lib/schools/schoolValidation';
 
 const roles = new Set(['admin', 'teacher', 'tutor', 'coach', 'student']);
 const sameOrigin = request => !request.headers.get('origin') || request.headers.get('origin') === new URL(request.url).origin;
@@ -45,12 +47,15 @@ export async function POST(request) {
             fail(!item || typeof item.key !== 'string' || item.key.length > 200, 'Invalid tutor subject coverage.', 400);
             return Object.fromEntries(['key', 'type', 'id', 'label', 'courseCode'].filter(key => typeof item[key] === 'string').map(key => [key, item[key].slice(0, 200)]));
         });
+        const link = cleanStudentLink(input);
         const profile = await findAccountProfile(email);
         const ref = profile?.ref || adminDb.collection('users').doc(email.toLowerCase());
         const securityChanged = await adminDb.runTransaction(async transaction => {
             const current = await transaction.get(ref);
             fail(mode === 'create' && current.exists, 'A user with this email already exists.', 409);
             fail(mode === 'update' && !current.exists, 'This account no longer exists.', 404);
+            const school = link.schoolId ? await transaction.get(adminDb.collection('schools').doc(link.schoolId)) : null;
+            fail(school && !school.exists, 'The chosen school no longer exists.', 409);
             const previous = current.data() || {};
             const nextRoles = { defaultRole, userRoles: [...new Set(userRoles)] };
             const changed = !current.exists || roleKey(accountRoles(previous)) !== roleKey(nextRoles);
@@ -60,13 +65,17 @@ export async function POST(request) {
                 disabled: mode === 'create' ? false : previous.disabled === true,
                 requestNotificationsEnabled, tutorCoverage: coverage, tutorCoverageKeys: coverage.map(item => item.key),
                 calendarFeedToken: FieldValue.delete(),
+                // Older clients omit the school fields; only an explicit null clears them.
+                ...(link.schoolId !== undefined && { schoolId: link.schoolId ?? FieldValue.delete() }),
+                ...(link.yearLevel !== undefined && { yearLevel: link.yearLevel ?? FieldValue.delete() }),
             }, { merge: true });
             if (mode === 'create') transaction.delete(adminDb.collection('revokedAccounts').doc(ref.id.toLowerCase()));
             if (changed) transaction.delete(adminDb.collection('calendarFeedSecrets').doc(ref.id));
             return changed;
         });
         // Roles and tutor status feed the cached session check and availability.
-        await Promise.all([invalidateCurrentAccount(ref.id), invalidateAvailability(), invalidateAccountDirectory()]);
+        await Promise.all([invalidateCurrentAccount(ref.id), invalidateAvailability(), invalidateAccountDirectory(),
+            link.schoolId !== undefined && invalidateSchoolDirectory()]);
         let warning;
         try {
             const authUser = await adminDbAuth.getUser(ref.id.toLowerCase()).catch(error => {
@@ -104,7 +113,7 @@ export async function DELETE(request) {
         batch.delete(profile?.ref || adminDb.collection('users').doc(id));
         batch.delete(adminDb.collection('calendarFeedSecrets').doc(id));
         await batch.commit();
-        await Promise.all([invalidateCurrentAccount(email), invalidateCurrentAccount(id), invalidateAvailability(), invalidateAccountDirectory()]);
+        await Promise.all([invalidateCurrentAccount(email), invalidateCurrentAccount(id), invalidateAvailability(), invalidateAccountDirectory(), invalidateSchoolDirectory()]);
         let warning;
         try {
             const authUser = await adminDbAuth.getUserByEmail(email);
