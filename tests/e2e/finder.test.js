@@ -140,4 +140,83 @@ test.describe('Free Time Finder @teacherOnly', () => {
         await expect(summary).toHaveCount(0);
         expect(summaryRequests).toHaveLength(1);
     });
+
+    test('study focus from Kings Track shows on a suggestion and, only when ticked, fills the booking\'s description; it is a fixture', async ({ page }) => {
+        // Never the real Kings Track: the page's request is answered here, and what it sends is checked.
+        const focusRequests = [];
+        const topic = (name, score, changes = {}) => ({ topic: name, syllabus: 'Enterprise Computing', scorePct: score, predictedBand: 2, confidence: 'medium',
+            examCount: 2, partCount: 5, marksAvailable: 18, questions: [], ...changes });
+        await page.route('**/api/finder/study-focus', async route => {
+            focusRequests.push(route.request().postDataJSON());
+            await route.fulfill({ json: { configured: true, generatedAt: '2026-12-04T01:02:03.000Z', unmatched: [], students: {
+                [john.email]: { lastResultAt: '2026-11-20T03:00:00.000Z', topics: [topic('Data Science', 41.7, { predictedBand: 1, confidence: 'low',
+                    questions: [{ exam: '12ENC_Cycle6', question: 'Spreadsheets', part: 'A', mark: 1, marksAvailable: 4, outcomes: ['EC-12-04'], link: 'https://gradeo.example.test/q/1' }] }), topic('Networks', 55)] },
+                [jane.email]: { lastResultAt: null, topics: [topic('Data Science', 50)] },
+            } } });
+        });
+
+        await page.goto('/finder');
+        await expect(page.getByText(/^Comparing 2 students at E2E Partner High/)).toBeVisible();
+        await page.getByRole('button', { name: 'Next week', exact: true }).click();
+        const plan = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Suggested plan', exact: true }) });
+        const suggestion = plan.getByRole('list', { name: 'Suggested sessions' }).getByRole('listitem').first();
+        await expect(suggestion).toContainText('Suggested focus: Data Science (2 of 2), Networks (1 of 2)');
+        await expect(plan).toContainText('From Kings Track (Gradeo results). Shown to teachers and admins only.');
+        // The finder's filters only; the server works out the students.
+        expect(focusRequests.at(-1)).toEqual({ schoolId: 'e2e-school', week: monday.toISODate(), free: 'both', minGroup: '1' });
+
+        // The disclosure opens from the keyboard.
+        await suggestion.getByText('Show results by student').focus();
+        await page.keyboard.press('Enter');
+        await expect(suggestion).toContainText(`${john.name}Latest result 20 Nov 2026Data Science · Enterprise Computing · 42% · predicted Band 1 · limited evidence`);
+        const link = suggestion.getByRole('link', { name: '12ENC_Cycle6: Spreadsheets (part A) (opens in a new tab)' });
+        await expect(link).toBeVisible();
+        await expect(link).toHaveAttribute('target', '_blank');
+        await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+        // Nothing goes into the booking unless staff tick for it.
+        const choiceText = 'Add the suggested focus to the booking (the tutor and students will see it)';
+        const choice = suggestion.getByRole('checkbox', { name: choiceText });
+        await expect(choice).not.toBeChecked();
+        await suggestion.getByRole('button', { name: /^Review and book/ }).click();
+        const dialog = page.getByRole('dialog', { name: 'Add New Event', exact: true });
+        await expect(dialog.getByRole('textbox', { name: 'Event description' })).toHaveValue('');
+        // Closing the form reads the finder again, and the focus with it; tick once that has settled.
+        const asked = focusRequests.length;
+        await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect.poll(() => focusRequests.length).toBe(asked + 1);
+        await expect(suggestion).toContainText('Suggested focus: Data Science (2 of 2), Networks (1 of 2)');
+
+        await suggestion.getByText(choiceText).click();
+        await expect(choice).toBeChecked();
+        await suggestion.getByRole('button', { name: /^Review and book/ }).click();
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('textbox', { name: 'Event title' })).toHaveValue('Tutoring: E2E Partner High');
+        // Only the topic both students share; Networks is only one student's.
+        await expect(dialog.getByRole('textbox', { name: 'Event description' })).toHaveValue('Suggested focus: Data Science.');
+        // Saved by the existing form and scheduling route, with the description as filled in.
+        const saved = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/scheduling');
+        await dialog.getByRole('button', { name: 'Add Event', exact: true }).click();
+        expect((await saved).postData()).toContain('Suggested focus: Data Science.');
+        await expect(dialog).toHaveCount(0);
+        await expect(plan).toContainText('Already have a tutoring session this week (2)');
+    });
+
+    test('while Kings Track is not set up, nothing extra is shown and the description is left empty', async ({ page }) => {
+        // The real route answers: no KINGS_TRACK_* settings exist here.
+        const answered = page.waitForResponse(response => new URL(response.url()).pathname === '/api/finder/study-focus');
+        await page.goto('/finder');
+        await expect(page.getByText(/^Comparing 2 students at E2E Partner High/)).toBeVisible();
+        await page.getByRole('button', { name: 'Next week', exact: true }).click();
+        expect(await (await answered).json()).toEqual({ configured: false });
+        const plan = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Suggested plan', exact: true }) });
+        const suggestion = plan.getByRole('list', { name: 'Suggested sessions' }).getByRole('listitem').first();
+        await expect(suggestion).toContainText(`Tutor: ${tutor}`);
+        await expect(plan).not.toContainText(/Suggested focus|study focus|Kings Track|Show results by student/i);
+        await expect(plan.getByRole('checkbox')).toHaveCount(0);
+        await suggestion.getByRole('button', { name: /^Review and book/ }).click();
+        const dialog = page.getByRole('dialog', { name: 'Add New Event', exact: true });
+        await expect(dialog.getByRole('textbox', { name: 'Event description' })).toHaveValue('');
+    });
 });

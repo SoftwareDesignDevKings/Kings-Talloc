@@ -12,9 +12,11 @@ import { SYDNEY_ZONE } from '@/lib/scheduling/eventRules';
 import { WEEKDAYS, YEAR_LEVELS } from '@/lib/schools/schoolCalendar';
 import { FINDER_LIMITS, defaultFinderWeek, finderWeek } from '@/lib/schools/freeTimeFinder';
 import { PLAN_LIMITS } from '@/lib/schools/finderPlan';
+import { focusDescription, sessionFocus } from '@/lib/schools/studyFocus';
 import FinderGrid, { gridHint } from './FinderGrid';
 import FinderPlan from './FinderPlan';
 import SlotDetail from './SlotDetail';
+import useStudyFocus from './useStudyFocus';
 import { DAY_NAMES, DAY_SHORT, MISSING_TEXT, count, describeWeek, shortDate, weekProblem, weekRange, weekdayShort } from './finderFormat';
 import shared from '@/styles/schoolsAdmin.module.css';
 import styles from '@/styles/finder.module.css';
@@ -68,6 +70,8 @@ const FreeTimeFinder = () => {
     const [phoneDay, setPhoneDay] = useState(null);
     const [compact, setCompact] = useState(false);
     const [booking, setBooking] = useState(null);
+    // Suggestions staff ticked to add the study focus to the booking, kept with the data they were ticked under.
+    const [focusChosen, setFocusChosen] = useState({ key: null, ids: [] });
     const detailHeading = useRef(null);
     const planHeading = useRef(null);
     const resultsRef = useRef(null);
@@ -130,6 +134,15 @@ const FreeTimeFinder = () => {
     const schoolDays = current?.week.days.filter(day => day.status === 'school') || [];
     const shownDay = schoolDays.some(day => day.day === phoneDay) ? phoneDay : (selected?.day || schoolDays[0]?.day || WEEKDAYS[0]);
     const showResults = Boolean(current && !weekProblem(current.week, current.school.name) && total > 0);
+    const planFilters = filters ? { ...filters, minGroup: String(minGroup) } : null;
+    // Asked for in the background once there are suggestions; the plan never waits for it.
+    const studyFocus = useStudyFocus({ filters: planFilters, resetKey: plan ? current : null, enabled: Boolean(showResults && plan?.proposals.length) });
+    // A new plan, new data or new filters clear every tick.
+    const chosenIds = plan && focusChosen.key === current ? focusChosen.ids : [];
+    const focusChoice = {
+        isChosen: id => chosenIds.includes(id),
+        choose: (id, on) => setFocusChosen({ key: current, ids: [...chosenIds.filter(item => item !== id), ...(on ? [id] : [])] }),
+    };
 
     // One source for the phone layout: the grid's keyboard and what CSS hides follow the same width.
     useLayoutEffect(() => {
@@ -172,11 +185,11 @@ const FreeTimeFinder = () => {
     const changeSchool = key => { setSchoolKey(key); setClassKey(ALL); setSelectedId(null); };
     const changeWeek = next => { setWeekStart(next); setSelectedId(null); };
 
-    const openBooking = ({ slot, students: chosen, tutor }, from = 'slot') => {
+    const openBooking = ({ slot, students: chosen, tutor }, from = 'slot', description = '') => {
         const className = classOptions.classes.find(item => item.id === classKey)?.label;
         setBooking({
             slot, students: chosen, tutor, tutors: current.tutors, tutorIntervals: current.tutorDays[tutor?.email]?.[slot.date] || [],
-            title: `Tutoring: ${className || current.school.name}`, weekStart: current.week.weekStart, weekEnd: current.week.weekEnd, from,
+            title: `Tutoring: ${className || current.school.name}`, description, weekStart: current.week.weekStart, weekEnd: current.week.weekEnd, from,
         });
     };
     // A suggestion books just like its period: the same form, filled in with its students and tutor.
@@ -190,10 +203,13 @@ const FreeTimeFinder = () => {
             return;
         }
         setPlanNotice('');
+        // Only when staff ticked for it, as the tutor, students and invites show the booking; topic names only, editable in the form.
+        const description = studyFocus.state === 'done' && chosenIds.includes(proposal.id)
+            ? focusDescription(sessionFocus(proposal.students, studyFocus.students, studyFocus.unmatched)) : '';
         openBooking({
             slot, students: proposal.students.map(item => students.get(item.email) || item),
             tutor: slot.tutors.find(item => item.email === proposal.tutor.email) || proposal.tutor,
-        }, 'plan');
+        }, 'plan', description);
     };
     const closeBooking = () => {
         // A saved booking changes who is free, so read again.
@@ -330,7 +346,7 @@ const FreeTimeFinder = () => {
                         {current.facts && <FinderPlan ref={planHeading} plan={plan} facts={current.facts} factsKey={current.factsKey} minGroup={minGroup} onMinGroup={setMinGroup}
                             classLabel={classKey !== ALL ? classOptions.classes.find(item => item.id === classKey)?.label : null}
                             onBook={bookProposal} loading={loading} notice={planNotice} onStale={load}
-                            filters={{ ...filters, minGroup: String(minGroup) }} resetKey={plan ? current : null} />}
+                            filters={planFilters} resetKey={plan ? current : null} studyFocus={studyFocus} focusChoice={focusChoice} />}
                         {selected ? <SlotDetail ref={detailHeading} slot={selected} total={total} students={students} tutorDays={current.tutorDays} onBook={openBooking} />
                             : <p className={styles.notice}>Choose a period or one of the best times to see who is free, who is not and why, and which tutors could take them.</p>}
                     </>}
