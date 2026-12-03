@@ -76,6 +76,12 @@ describe('middleware', () => {
         ['teacher', [], '/timetables', true],
         ['admin', [], '/timetables', true],
         ['tutor', ['admin'], '/timetables', true],
+        ['student', [], '/finder', false],
+        ['tutor', [], '/finder', false],
+        ['coach', ['tutor'], '/finder', false],
+        ['teacher', [], '/finder', true],
+        ['admin', [], '/finder', true],
+        ['tutor', ['admin'], '/finder', true],
     ])('%s with extra roles %j opening %s: allowed %s', async (defaultRole, userRoles, pathname, allowed) => {
         await expect(visit(pathname, account(defaultRole, userRoles))).resolves.toEqual(
             allowed ? { kind: 'next' } : { kind: 'redirect', to: '/dashboard' },

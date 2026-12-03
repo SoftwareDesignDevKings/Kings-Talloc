@@ -103,6 +103,7 @@ async function seedDocumentInEmulator(collectionName, id, document) {
 export async function seedStudentEligibilityInEmulator(email, tutors) { return seedDocumentInEmulator('studentTutorEligibility', email, { eligibleTutorEmails: tutors }); }
 export async function seedSchoolCalendarInEmulator(id, calendar) { return seedDocumentInEmulator('schoolCalendars', id, calendar); }
 export async function seedSchoolInEmulator(id, school) { return seedDocumentInEmulator('schools', id, school); }
+export async function seedStudentTimetableInEmulator(id, timetable) { return seedDocumentInEmulator('studentTimetables', id, timetable); }
 
 // Keep confirmation coverage explicit instead of silently dismissing destructive actions.
 export async function confirmAction(page, message, action) {
