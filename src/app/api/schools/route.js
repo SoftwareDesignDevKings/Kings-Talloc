@@ -11,6 +11,8 @@ const errorResponse = error => {
     return Response.json({ message: error.status ? error.message : 'The school could not be saved. Please retry.' }, { status: error.status || 500 });
 };
 const noStore = { headers: { 'Cache-Control': 'no-store' } };
+// A transaction holds at most 500 writes, so a school delete removes at most this many timetables with it.
+const MAX_SCHOOL_TIMETABLES = 400;
 
 // Schools and term calendars for staff (cached server-side).
 export async function GET() {
@@ -55,9 +57,16 @@ export async function DELETE(request) {
         fail(!validDocumentId(input?.id), 'Choose a valid school.');
         const ref = adminDb.collection('schools').doc(input.id);
         await adminDb.runTransaction(async transaction => {
-            const [current, linked] = await Promise.all([transaction.get(ref), transaction.get(adminDb.collection('users').where('schoolId', '==', input.id).limit(1))]);
+            const [current, linked, timetables] = await Promise.all([
+                transaction.get(ref),
+                transaction.get(adminDb.collection('users').where('schoolId', '==', input.id).limit(1)),
+                transaction.get(adminDb.collection('studentTimetables').where('schoolId', '==', input.id).limit(MAX_SCHOOL_TIMETABLES + 1)),
+            ]);
             fail(!current.exists, 'This school no longer exists.', 404);
             fail(!linked.empty, 'Students are still linked to this school. Link them to another school first.', 409);
+            fail(timetables.size > MAX_SCHOOL_TIMETABLES, 'This school has too many stored timetables to delete at once.', 409);
+            // Timetables are drawn from this school's bell times and mean nothing without it.
+            timetables.docs.forEach(doc => transaction.delete(doc.ref));
             transaction.delete(ref);
         });
         await invalidateSchoolDirectory();
