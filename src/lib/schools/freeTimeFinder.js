@@ -138,7 +138,8 @@ export function findFreeTime({
     });
 
     // Each tutor's bookable time this week, worked out once.
-    const tutorFree = new Map(tutors.map(tutor => [emailOf(tutor.email), bookableIntervals(tutor.email, availability, bookings)]));
+    // A peer tutor in their own approved session as a student is busy then too.
+    const tutorFree = new Map(tutors.map(tutor => [emailOf(tutor.email), bookableIntervals(tutor.email, availability, bookings, { students: [tutor.email] })]));
     const tutorDays = {};
     tutorFree.forEach((intervals, email) => intervals.forEach(interval => {
         const date = DateTime.fromJSDate(interval.start, { zone: SYDNEY_ZONE }).toISODate();

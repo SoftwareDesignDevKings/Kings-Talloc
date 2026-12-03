@@ -17,5 +17,7 @@ const overall = hourlyRateLimit({
     busy: 'Summaries are busy. Please retry shortly.',
 });
 
-// Per account, only for the finder's written summaries (each one is a paid model call), then across all accounts.
-export const checkSummaryRateLimit = async email => (await perAccount(email)) || overall(OVERALL_KEY);
+// Only for the finder's written summaries, each one a paid model call. The account's own limit is
+// looked at first without counting, so a refusal from the school-wide limit never uses up an
+// account's allowance, and one from the account's limit never uses up the school's.
+export const checkSummaryRateLimit = async email => (await perAccount.peek(email)) || (await overall(OVERALL_KEY)) || perAccount(email);

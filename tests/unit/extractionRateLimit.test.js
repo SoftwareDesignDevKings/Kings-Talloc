@@ -1,15 +1,16 @@
 /** @jest-environment node */
 jest.mock('server-only', () => ({}), { virtual: true });
 const mockDistributedLimit = jest.fn();
-const mockFixedWindow = jest.fn();
-jest.mock('@upstash/ratelimit', () => ({ Ratelimit: Object.assign(jest.fn().mockImplementation(() => ({ limit: mockDistributedLimit })), { fixedWindow: (...args) => mockFixedWindow(...args) }) }));
+const mockGetRemaining = jest.fn();
+const mockSlidingWindow = jest.fn();
+jest.mock('@upstash/ratelimit', () => ({ Ratelimit: Object.assign(jest.fn().mockImplementation(() => ({ limit: mockDistributedLimit, getRemaining: mockGetRemaining })), { slidingWindow: (...args) => mockSlidingWindow(...args) }) }));
 jest.mock('@upstash/redis', () => ({ Redis: jest.fn() }));
 let limit;
 const env = { ...process.env };
 beforeEach(() => {
     jest.resetModules(); jest.useFakeTimers(); jest.setSystemTime(new Date('2027-01-01T00:00:00Z'));
     delete process.env.KV_REST_API_URL; delete process.env.KV_REST_API_TOKEN;
-    mockDistributedLimit.mockReset(); mockFixedWindow.mockReset();
+    mockDistributedLimit.mockReset(); mockGetRemaining.mockReset(); mockGetRemaining.mockResolvedValue({ remaining: 1, reset: 0, limit: 1 }); mockSlidingWindow.mockReset();
     limit = require('@/lib/security/extractionRateLimit').checkExtractionRateLimit;
 });
 afterEach(() => { jest.useRealTimers(); process.env = { ...env }; });
@@ -32,7 +33,7 @@ test('uses the shared hourly limit when Redis is configured', async () => {
     expect(response.status).toBe(429);
     expect(response.headers.get('retry-after')).toBe('90');
     expect(mockDistributedLimit).toHaveBeenCalledWith('one@school.test');
-    expect(mockFixedWindow).toHaveBeenCalledWith(20, '1 h');
+    expect(mockSlidingWindow).toHaveBeenCalledWith(20, '1 h');
 });
 
 test('a Redis outage keeps the local limit', async () => {

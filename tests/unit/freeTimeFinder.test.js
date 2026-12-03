@@ -196,6 +196,14 @@ describe('tutors', () => {
         expect(result.free.every(item => !item.pendingRequest)).toBe(true);
     });
 
+    test('a peer tutor in their own approved session as a student is not available then', () => {
+        const result = slot(withTutors({
+            availability: [availability('Una', '08:00', '12:00')],
+            bookings: [booking('08:40', '09:40', { staff: [{ value: 'other@kings.test' }], students: [{ value: 'una@kings.test' }] })],
+        }), MON_P1);
+        expect(result.tutors.find(item => item.name === 'Una')?.status).not.toBe('available');
+    });
+
     test('a tutor rostered on general Work is available, and coaching-only availability is not', () => {
         const result = slot(withTutors({
             availability: [availability('Vic', '08:00', '12:00', { workType: ['coaching'] })],
