@@ -18,6 +18,7 @@ const MAX_CLASS_SIZE = 400;
  * them with schoolId null), optionally setting their year level. Partner-school
  * students arrive as class groups, so the class roster is the unit.
  */
+const DUPLICATE = Symbol('duplicate profiles');
 export async function POST(request) {
     const { error } = await getRequiredAdminSession();
     if (error) return error;
@@ -36,11 +37,18 @@ export async function POST(request) {
         const result = await adminDb.runTransaction(async transaction => {
             const school = schoolId ? await transaction.get(adminDb.collection('schools').doc(schoolId)) : null;
             fail(school && !school.exists, 'This school no longer exists.', 404);
-            const profiles = await Promise.all(emails.map(email => findAccountProfile(email, ref => transaction.get(ref))));
+            // A legacy student with two profiles is reported, not allowed to fail the whole class.
+            const profiles = await Promise.all(emails.map(email => findAccountProfile(email, ref => transaction.get(ref))
+                .catch(failure => { if (/Multiple profiles/.test(failure.message)) return DUPLICATE; throw failure; })));
             const link = { schoolId: schoolId ?? FieldValue.delete(), ...(yearLevel !== undefined && { yearLevel: yearLevel ?? FieldValue.delete() }) };
-            profiles.forEach(profile => { if (profile) transaction.update(profile.ref, link); });
+            const found = profiles.filter(profile => profile && profile !== DUPLICATE);
+            found.forEach(profile => transaction.update(profile.ref, link));
             // Students get a profile on first sign-in; until then there is nothing to link.
-            return { linked: profiles.filter(Boolean).length, notSignedIn: emails.filter((_email, index) => !profiles[index]) };
+            return {
+                linked: found.length,
+                notSignedIn: emails.filter((_email, index) => !profiles[index]),
+                duplicates: emails.filter((_email, index) => profiles[index] === DUPLICATE),
+            };
         });
         await Promise.all([invalidateSchoolDirectory(), invalidateAccountDirectory()]);
         return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
