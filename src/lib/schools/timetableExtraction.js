@@ -132,6 +132,8 @@ const ACCOUNT_CODES = new Set(['organization_on_hold', 'enforced_spend_limit_rea
     'linked_organization_billing_unavailable', 'organization_type_not_supported', 'parent_organization_required']);
 const ACCOUNT_ERRORS = ['OrganizationOnHoldError', 'EnforcedSpendLimitReachedError', 'ContractSpendLimitReachedError', 'LinkedOrganizationSpendLimitReachedError',
     'LinkedOrganizationBillingUnavailableError', 'OrganizationTypeNotSupportedError', 'ParentOrganizationRequiredError', 'AuthenticationError', 'PermissionDeniedError', 'PaymentRequiredError'];
+// An error event part-way through a stream arrives as a plain APIError with no status, only a type.
+const STREAM_BUSY = new Set(['overloaded_error', 'api_error', 'rate_limit_error']);
 const isA = (error, names) => names.some(name => typeof Anthropic[name] === 'function' && error instanceof Anthropic[name]);
 
 // SDK errors become calm, general messages; the raw error never reaches the browser. Each is
@@ -144,7 +146,7 @@ const friendly = (error, ms) => {
     }
     console.error('Timetable extraction failed', details);
     if (ACCOUNT_CODES.has(error?.errorCode) || isA(error, ACCOUNT_ERRORS)) return new ExtractionError(UNAVAILABLE, 503, 'unavailable');
-    if (isA(error, ['APIConnectionError', 'RateLimitError', 'RequestTimeoutError', 'InternalServerError'])) return new ExtractionError(BUSY, 503, 'busy');
+    if (isA(error, ['APIConnectionError', 'RateLimitError', 'RequestTimeoutError', 'InternalServerError']) || STREAM_BUSY.has(error?.type ?? error?.error?.type)) return new ExtractionError(BUSY, 503, 'busy');
     if (isA(error, ['ContentTooLargeError'])) return new ExtractionError('This file is too large to read. Upload a smaller file.', 413, 'tooLarge');
     if (isA(error, ['BadRequestError', 'UnprocessableEntityError'])) return new ExtractionError(UNREADABLE, 422, 'unreadable');
     return new ExtractionError('This file could not be read. Please try again.', 502, 'failed');

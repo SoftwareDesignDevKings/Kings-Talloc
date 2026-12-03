@@ -30,6 +30,8 @@ export async function POST(request) {
         return reply(503, 'Reading uploaded timetables is not set up yet. Enter the timetable by hand for now.', 'notConfigured');
     }
     try {
+        // Without a length the whole body would be buffered before its size could be checked.
+        if (!request.headers.get('content-length')) return reply(411, 'Upload the file again.', 'lengthRequired');
         if (Number(request.headers.get('content-length')) > MAX_BODY) {
             return reply(413, 'This file is over 4 MB. Crop the screenshot, export only the pages you need, or save it as a smaller file.', 'tooLarge');
         }

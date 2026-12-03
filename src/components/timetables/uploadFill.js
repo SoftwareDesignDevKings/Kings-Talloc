@@ -144,7 +144,7 @@ export async function prepareUpload(file) {
         } catch {
             throw new Error('This image could not be prepared for reading. Save it as a PNG or JPEG and try again.');
         }
-        if (image.size > UPLOAD_LIMITS.bytes) throw new Error('This image is still over 4 MB after shrinking it. Crop it to just the timetable and try again.');
+        if (image.size > UPLOAD_LIMITS.imageBytes) throw new Error('This image is still too large after shrinking it. Crop it to just the timetable and try again.');
         return { file: image, notes: [] };
     }
     if (file.size > UPLOAD_LIMITS.bytes) throw new Error('This file is over 4 MB. Export only this student\'s pages, or keep only the timetable rows, and try again.');

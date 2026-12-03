@@ -132,6 +132,8 @@ test.each([
     ['RateLimitError', () => new Anthropic.RateLimitError(429, body('rate_limit_error'), 'rate limited', headers), 503, 'busy', null],
     ['OverloadedError', () => new Anthropic.OverloadedError(529, body('overloaded_error'), 'overloaded', headers), 503, 'busy', null],
     ['APIConnectionError', () => new Anthropic.APIConnectionError({ message: 'socket hang up' }), 503, 'busy', null],
+    // An error event part-way through the stream: a plain APIError with no status, as the SDK raises it.
+    ['an overload part-way through the stream', () => new Anthropic.APIError(undefined, body('overloaded_error'), undefined, headers, 'overloaded_error'), 503, 'busy', null],
     ['BadRequestError', () => new Anthropic.BadRequestError(400, body('invalid_request_error'), 'image exceeds 8000 pixels', headers), 422, 'unreadable', null],
     ['an unexpected Error', () => new Error('Something else'), 502, 'failed', null],
 ])('%s becomes a friendly message and is logged by kind and code, never its message', async (name, makeError, status, code, errorCode) => {
