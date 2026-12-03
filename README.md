@@ -137,7 +137,7 @@ Accounts with a **teacher** role can receive new-request notifications when **Tu
 
 When enabled, the browser tab title shows new requests while the app is inactive. Returning acknowledges them across tabs in the same browser profile; pending approvals remain visible until handled or their session starts. Older requests without creation timestamps still appear in the queue but do not raise new-request notifications.
 
-Enabled teachers use the complete future queue in their existing read-only card. Approval transactions coordinate through `tutorBookingGuards` to prevent overlapping requests being approved concurrently. Deploy the updated `firebase/firestore.rules` with the app so teachers and admins can use those guards.
+Enabled teachers use the complete future queue in their existing read-only card. Approvals go through the scheduling service, whose transactions coordinate through the server-only `tutorBookingGuards` collection so overlapping requests cannot be approved concurrently.
 
 To check the notification flow locally, use the **Michael (Notifications)** development account. The focus-dependent browser checks open visible Chromium windows. With the Firebase and Auth emulators and app running, run:
 
