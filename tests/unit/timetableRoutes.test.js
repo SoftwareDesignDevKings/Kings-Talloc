@@ -179,20 +179,20 @@ test.each([
     expect(JSON.stringify(stored())).toBe(before);
 });
 
-test('a student\'s timetables cannot overlap, wherever they were entered', async () => {
+test('a student\'s timetables at one school cannot overlap', async () => {
     const { id } = await (await save()).json();
     const overlap = await save({ validFrom: '2027-04-09', validTo: '2027-07-02' });
     expect(overlap.status).toBe(409);
     expect((await overlap.json()).message).toBe('These dates overlap this student\'s other timetable for 03/02/2027 – 09/04/2027. Change the dates of one of them.');
-    // A timetable kept from a previous school still blocks the same dates.
+    // A timetable kept from a previous school is not listed and gives no availability, so it does not block.
     mockDocs.set('studentTimetables/old', { studentEmail: 'ana@school.test', ...timetable({ schoolId: 'other', validFrom: '2027-07-20', validTo: '2027-09-24' }) });
-    expect((await save({ validFrom: '2027-09-01', validTo: '2027-12-01' })).status).toBe(409);
+    expect((await save({ validFrom: '2027-09-01', validTo: '2027-12-01' })).status).toBe(200);
     // The next day is fine, and a timetable never clashes with itself.
     expect((await save({ validFrom: '2027-04-10', validTo: '2027-07-02' })).status).toBe(200);
     expect((await save({ validTo: '2027-04-08' }, { mode: 'update', id, expectedRevision: 1 })).status).toBe(200);
     // Another student's dates are their own.
     expect((await save({}, { studentEmail: 'ben@school.test' })).status).toBe(200);
-    expect(stored()).toHaveLength(4);
+    expect(stored()).toHaveLength(5);
 });
 
 test('a save or delete based on an older revision is refused, so another person\'s confirmation is never lost', async () => {

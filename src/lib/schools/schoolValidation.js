@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon';
 import { WEEK_LETTERS, WEEKDAYS, YEAR_LEVELS, periodKey } from './schoolCalendar';
+import { SYDNEY_ZONE } from '@/lib/scheduling/eventRules';
 
 // Names and labels appear in every staff view that lists schools, and later in
 // timetables, so only bounded text is stored, whoever sends it.
@@ -80,7 +81,7 @@ export function cleanBellTimes(input = {}) {
 }
 
 /** A school's name, calendar, Week A/B rule and bell times. The caller checks the calendar exists. */
-export function cleanSchool(input) {
+export function cleanSchool(input, { today = DateTime.now().setZone(SYDNEY_ZONE) } = {}) {
     fail(!isObject(input), 'Invalid school.');
     const name = text(input.name, 'School name', SCHOOL_LIMITS.name);
     fail(!validDocumentId(input.calendarId), 'Choose a term calendar.');
@@ -95,17 +96,21 @@ export function cleanSchool(input) {
         return { year: item.year, term: item.term, letter: item.letter };
     }).sort((a, b) => a.year - b.year || a.term - b.term);
     // A school reads only its calendar's year, but the form keeps other years' letters.
-    // Keeping just the newest few years means repeated saves can never reach the cap.
-    const keptYears = [...new Set(letters.map(item => item.year))].slice(-SCHOOL_LIMITS.letterYears);
+    // Last year's and the next few years' letters are kept, so the current year is never
+    // dropped and repeated saves can never reach the cap.
+    const keptYear = year => year >= today.year - 1 && year < today.year - 1 + SCHOOL_LIMITS.letterYears + 2;
     const overrides = input.weekOverrides ?? {};
-    fail(!isObject(overrides) || Object.keys(overrides).length > SCHOOL_LIMITS.overrides, `Enter up to ${SCHOOL_LIMITS.overrides} week overrides.`);
-    const weekOverrides = Object.fromEntries(Object.entries(overrides).sort(([a], [b]) => a.localeCompare(b)).map(([weekStart, letter]) => {
+    fail(!isObject(overrides) || Object.keys(overrides).length > SCHOOL_LIMITS.overrides * 5, `Enter up to ${SCHOOL_LIMITS.overrides} week overrides.`);
+    // Overrides more than a year old no longer matter, so they are dropped before the cap.
+    const oldest = today.minus({ years: 1 }).toISODate();
+    const current = Object.entries(overrides).sort(([a], [b]) => a.localeCompare(b)).map(([weekStart, letter]) => {
         // Overrides are keyed by the week's Monday so one week has exactly one key.
         fail(!validIsoDate(weekStart) || DateTime.fromISO(weekStart).weekday !== 1, 'Each week override must start on a Monday.');
         fail(!WEEK_LETTERS.includes(letter), `The override for the week of ${weekStart} must be A or B.`);
         return [weekStart, letter];
-    }));
-    return { name, calendarId: input.calendarId, firstWeekLetters: letters.filter(item => keptYears.includes(item.year)), weekOverrides, bellTimes: cleanBellTimes(input.bellTimes ?? {}) };
+    }).filter(([weekStart]) => weekStart >= oldest);
+    fail(current.length > SCHOOL_LIMITS.overrides, `Enter up to ${SCHOOL_LIMITS.overrides} week overrides.`);
+    return { name, calendarId: input.calendarId, firstWeekLetters: letters.filter(item => keptYear(item.year)), weekOverrides: Object.fromEntries(current), bellTimes: cleanBellTimes(input.bellTimes ?? {}) };
 }
 
 /**

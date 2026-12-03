@@ -122,8 +122,9 @@ export async function POST(request) {
             fail(!school.exists, 'This school no longer exists.', 404);
             // The grid was drawn from this school's bell times, so a moved student needs a fresh look.
             fail(profile.data().schoolId !== timetable.schoolId, 'This student is not linked to this school any more. Reload the page to see their current school.', 409);
-            // Every timetable of the student counts here, including any from a previous school.
-            const clash = existing.docs.find(doc => doc.id !== ref.id && rangesOverlap(doc.data(), timetable));
+            // Only timetables at this school count. One kept from a previous school gives no
+            // availability here and is not listed, so it must not block new dates either.
+            const clash = existing.docs.find(doc => doc.id !== ref.id && doc.data().schoolId === timetable.schoolId && rangesOverlap(doc.data(), timetable));
             fail(clash, clash && `These dates overlap this student's other timetable for ${formatDisplayDate(clash.data().validFrom)} – ${formatDisplayDate(clash.data().validTo)}. Change the dates of one of them.`, 409);
             const confirmed = timetable.status === 'confirmed';
             // A full replace, so a draft never keeps an earlier confirmation.
