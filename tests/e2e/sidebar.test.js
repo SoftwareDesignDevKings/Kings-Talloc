@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 
 const menus = {
     'admin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Canvas Admin'],
@@ -45,12 +46,12 @@ const settleWidth = async (page, width) => {
 test.describe('Sidebar @teacherAdmin @tutorAdmin @teacherOnly @tutorOnly @coachOnly @coachTutor @studentOnly', () => {
     test.beforeAll(async ({}, testInfo) => {
         if (testInfo.project.name !== 'student-tests') return;
-        const response = await fetch(studentDocument());
+        const response = await emulatorFetch(studentDocument());
         if (!response.ok) throw new Error('Cannot read student demo onboarding baseline.');
         const { fields } = await response.json();
         onboarding = Object.fromEntries(['hasSeenWelcome', 'hasSeenCalendarHelp'].filter(key => key in fields).map(key => [key, fields[key]]));
         // Onboarding modals are outside this batch. Restore these exact preferences below.
-        const seeded = await fetch(studentDocument() + onboardingMask, {
+        const seeded = await emulatorFetch(studentDocument() + onboardingMask, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ fields: { hasSeenWelcome: { booleanValue: true }, hasSeenCalendarHelp: { booleanValue: true } } }),
         });
@@ -58,7 +59,7 @@ test.describe('Sidebar @teacherAdmin @tutorAdmin @teacherOnly @tutorOnly @coachO
     });
     test.afterAll(async ({}, testInfo) => {
         if (testInfo.project.name !== 'student-tests' || !onboarding) return;
-        const restored = await fetch(studentDocument() + onboardingMask, {
+        const restored = await emulatorFetch(studentDocument() + onboardingMask, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: onboarding }),
         });
         if (!restored.ok) throw new Error('Cannot restore student demo onboarding preferences.');

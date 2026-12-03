@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { clearFirestoreEmulator, seedCanvasCourseInEmulator, seedCanvasEnrollmentInEmulator } from './wrapperFunctions';
 
 const courses = [
@@ -30,7 +31,7 @@ const seedClasses = async () => {
 
 const readCanvasRecords = async () => {
     const entries = await Promise.all(['canvasCourses', 'canvasEnrollments', 'canvasUsers'].map(async (collection) => {
-        const response = await fetch(`${emulatorDocuments()}/${collection}`);
+        const response = await emulatorFetch(`${emulatorDocuments()}/${collection}`);
         if (!response.ok) throw new Error(`Cannot read baseline ${collection}: ${response.status}`);
         const body = await response.json();
         expect(body.nextPageToken).toBeUndefined();
