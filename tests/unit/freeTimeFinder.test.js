@@ -186,6 +186,16 @@ describe('tutors', () => {
         expect(result.tutorsReady).toBe(1);
     });
 
+    test("a tutor's pending request from a student outside the group is reported, as booking the tutor declines it", () => {
+        const result = slot(withTutors({
+            availability: [availability('Una', '08:00', '12:00')],
+            pendingRequests: [booking('09:00', '09:30', { staff: [{ value: 'una@kings.test' }], students: [{ value: 'zed@school.test' }], createdByStudent: true, approvalStatus: 'pending' })],
+        }), MON_P1);
+        expect(result.tutors[0]).toMatchObject({ name: 'Una', status: 'available', pendingRequest: { start: at('09:00').toISOString(), end: at('09:30').toISOString() } });
+        // The group's own students are not flagged by someone else's request.
+        expect(result.free.every(item => !item.pendingRequest)).toBe(true);
+    });
+
     test('a tutor rostered on general Work is available, and coaching-only availability is not', () => {
         const result = slot(withTutors({
             availability: [availability('Vic', '08:00', '12:00', { workType: ['coaching'] })],

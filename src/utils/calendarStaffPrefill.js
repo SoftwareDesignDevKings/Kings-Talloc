@@ -1,3 +1,5 @@
+import { rangeCovered } from '@/lib/scheduling/eventRules';
+
 /**
  * Builds EventForm staff option objects from the calendar tutor filter (react-select tags),
  * matching shape and availability logic from useEventFormData.
@@ -31,19 +33,19 @@ export function buildPrefilledStaffFromTutorFilter(
         if (workType === 'tutoring' && tutor && !tutor.roles?.includes('tutor')) continue;
         if (workType === 'coaching' && tutor && !tutor.roles?.includes('coach')) continue;
 
-        const matchingAvailability = (calendarAvailabilities || []).find(
-            (avail) =>
-                avail.tutor === email &&
-                new Date(avail.start) <= eventStart &&
-                new Date(avail.end) >= eventEnd,
+        // Joined intervals count, as in the form: onsite then remote covers the whole event.
+        const own = (calendarAvailabilities || []).filter((avail) => avail.tutor === email);
+        const matchingAvailability = own.find(
+            (avail) => new Date(avail.start) <= eventStart && new Date(avail.end) >= eventEnd,
         );
+        const startsIn = own.find((avail) => new Date(avail.start) <= eventStart && new Date(avail.end) > eventStart);
 
         result.push({
             value: email,
             label: tutor?.name ?? opt.label ?? email,
             roles: tutor?.roles,
-            locationType: matchingAvailability
-                ? matchingAvailability.locationType || 'onsite'
+            locationType: rangeCovered(eventStart, eventEnd, own)
+                ? matchingAvailability?.locationType || startsIn?.locationType || 'onsite'
                 : 'unavailable',
         });
     }
