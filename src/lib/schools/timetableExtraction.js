@@ -1,5 +1,5 @@
 import 'server-only';
-import Anthropic from '@anthropic-ai/sdk';
+import { CLAUDE_MODEL, ClaudeCallError, FALLBACK_BETAS, answerText, callClaude, claudeConfigured } from '@/lib/ai/claude';
 import { WEEK_LETTERS, WEEKDAYS, periodKey } from './schoolCalendar';
 import { TIMETABLE_KINDS, periodsForWeekday } from './studentTimetable';
 import { UPLOAD_LIMITS } from './timetableUpload';
@@ -10,13 +10,12 @@ import { UPLOAD_LIMITS } from './timetableUpload';
  * is stored: the file is sent in this one request and is never logged.
  */
 
-export const EXTRACTION_MODEL = 'claude-opus-5-5';
+export const EXTRACTION_MODEL = CLAUDE_MODEL;
 // The route allows 120 s; stop a little earlier so staff get an answer rather than a cut-off.
 const DEADLINE_MS = 110000;
 const DAY_NAMES = { monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday' };
-let client;
 
-export const extractionConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
+export const extractionConfigured = claudeConfigured;
 
 export class ExtractionError extends Error {
     constructor(message, status, code) {
@@ -111,43 +110,24 @@ export const extractionRequest = (school, file, studentName = null) => ({
     max_tokens: 32000,
     thinking: { type: 'adaptive' },
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: extractionSchema(school) } },
-    betas: ['server-side-fallback-2026-07-01'],
+    betas: FALLBACK_BETAS,
     fallbacks: 'default',
     system: systemPrompt(school),
     messages: [{ role: 'user', content: [fileBlock(file), { type: 'text', text: instruction(studentName) }] }],
 });
 
-// After a fallback the answer is the text written after the last switch, never a declined attempt's partial text.
-const answerText = content => {
-    const lastSwitch = content.map(block => block.type).lastIndexOf('fallback');
-    return content.slice(lastSwitch + 1).filter(block => block.type === 'text').map(block => block.text).join('');
-};
-
 const BUSY = 'Claude is busy at the moment. Wait a minute and try again, or enter the timetable by hand.';
 const UNAVAILABLE = 'Reading uploads is not working at the moment. Ask an admin to check its settings, and enter the timetable by hand for now.';
 const UNREADABLE = 'This file could not be read. Check that it opens, or save it as a PNG or PDF, and try again.';
-// Account problems (on hold, spend limits, billing) must not look like a broken file. The SDK does
-// not always raise the specific subclass, so the error code is checked too.
-const ACCOUNT_CODES = new Set(['organization_on_hold', 'enforced_spend_limit_reached', 'contract_spend_limit_reached', 'linked_organization_spend_limit_reached',
-    'linked_organization_billing_unavailable', 'organization_type_not_supported', 'parent_organization_required']);
-const ACCOUNT_ERRORS = ['OrganizationOnHoldError', 'EnforcedSpendLimitReachedError', 'ContractSpendLimitReachedError', 'LinkedOrganizationSpendLimitReachedError',
-    'LinkedOrganizationBillingUnavailableError', 'OrganizationTypeNotSupportedError', 'ParentOrganizationRequiredError', 'AuthenticationError', 'PermissionDeniedError', 'PaymentRequiredError'];
-const isA = (error, names) => names.some(name => typeof Anthropic[name] === 'function' && error instanceof Anthropic[name]);
-
-// SDK errors become calm, general messages; the raw error never reaches the browser. Each is
-// logged by kind, status, request id and error code only, never its message or the file.
-const friendly = (error, ms) => {
-    const details = { error: error?.constructor?.name, status: error?.status ?? null, requestId: error?.requestID ?? null, errorCode: error?.errorCode ?? null, ms };
-    if (isA(error, ['APIUserAbortError', 'APIConnectionTimeoutError'])) {
-        console.warn('Timetable extraction timed out', details);
-        return new ExtractionError('Reading this file took too long. Try a smaller file, or one page at a time.', 504, 'timeout');
-    }
-    console.error('Timetable extraction failed', details);
-    if (ACCOUNT_CODES.has(error?.errorCode) || isA(error, ACCOUNT_ERRORS)) return new ExtractionError(UNAVAILABLE, 503, 'unavailable');
-    if (isA(error, ['APIConnectionError', 'RateLimitError', 'RequestTimeoutError', 'InternalServerError'])) return new ExtractionError(BUSY, 503, 'busy');
-    if (isA(error, ['ContentTooLargeError'])) return new ExtractionError('This file is too large to read. Upload a smaller file.', 413, 'tooLarge');
-    if (isA(error, ['BadRequestError', 'UnprocessableEntityError'])) return new ExtractionError(UNREADABLE, 422, 'unreadable');
-    return new ExtractionError('This file could not be read. Please try again.', 502, 'failed');
+// Each kind of failed call (see callClaude) in words staff can act on; the raw error never reaches the browser.
+const FAILURES = {
+    cancelled: ['The request was cancelled.', 499, 'cancelled'],
+    timeout: ['Reading this file took too long. Try a smaller file, or one page at a time.', 504, 'timeout'],
+    unavailable: [UNAVAILABLE, 503, 'unavailable'],
+    busy: [BUSY, 503, 'busy'],
+    tooLarge: ['This file is too large to read. Upload a smaller file.', 413, 'tooLarge'],
+    badRequest: [UNREADABLE, 422, 'unreadable'],
+    failed: ['This file could not be read. Please try again.', 502, 'failed'],
 };
 
 /**
@@ -157,24 +137,14 @@ const friendly = (error, ms) => {
  * The answer still has to go through cleanExtraction before anyone sees it.
  */
 export async function extractTimetable(school, file, { studentName = null, signal } = {}) {
-    // Logging off and traces without content, whatever the environment says, so no file or answer is ever recorded.
-    client ||= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 1, timeout: 100000,
-        logLevel: 'off', openTelemetry: { traces: { contentMode: 'metadata_only' } } });
-    const started = Date.now();
-    const deadline = AbortSignal.timeout(DEADLINE_MS);
     let message;
     try {
-        // Streamed, so a long PDF never trips the HTTP timeout; only the final message is used.
-        const stream = client.beta.messages.stream(extractionRequest(school, file, studentName), { signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
-        message = await stream.finalMessage();
+        // Logged as 'Timetable extraction' with metadata only, never the file or the answer.
+        message = await callClaude(extractionRequest(school, file, studentName), { label: 'Timetable extraction', signal, deadline: AbortSignal.timeout(DEADLINE_MS) });
     } catch (error) {
-        // Nobody is waiting for an answer, so this is neither an error nor a timeout.
-        if (signal?.aborted) throw new ExtractionError('The request was cancelled.', 499, 'cancelled');
-        throw friendly(error, Date.now() - started);
+        if (error instanceof ClaudeCallError) throw new ExtractionError(...FAILURES[error.kind]);
+        throw error;
     }
-    // How long a read takes and what it costs, without any content, so the time limits can be tuned.
-    console.info('Timetable extraction', { model: message.model, inputTokens: message.usage?.input_tokens ?? null, outputTokens: message.usage?.output_tokens ?? null,
-        stopReason: message.stop_reason, fallback: (message.usage?.iterations || []).some(item => item.type === 'fallback_message'), ms: Date.now() - started });
     if (message.stop_reason === 'refusal') {
         throw new ExtractionError('This file could not be read automatically. Enter the timetable by hand.', 422, 'refused');
     }
