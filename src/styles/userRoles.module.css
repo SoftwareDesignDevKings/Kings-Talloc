@@ -287,3 +287,19 @@
     border-bottom: none;
     margin-bottom: 0;
 }
+
+.schoolFields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.schoolField {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.yearField {
+    flex: 0 1 160px;
+    min-width: 140px;
+}
