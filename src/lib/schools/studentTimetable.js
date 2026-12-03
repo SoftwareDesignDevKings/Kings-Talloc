@@ -6,8 +6,8 @@ import { WEEKDAYS, isoDay, periodKey, periodTimes, schoolWeek } from './schoolCa
 export const TIMETABLE_KINDS = ['study', 'tutored', 'class'];
 export const AVAILABLE_KINDS = ['study', 'tutored'];
 export const TIMETABLE_STATUSES = ['draft', 'confirmed'];
-// Where the entries came from. Imported drafts will add a value, so this stays an allow-list.
-export const TIMETABLE_SOURCES = ['manual'];
+// Where the entries came from: typed in, or filled from an uploaded file and then checked by staff.
+export const TIMETABLE_SOURCES = ['manual', 'upload'];
 // Bounds the day-by-day walk, whatever range a caller asks for.
 const MAX_RANGE_DAYS = 400;
 
