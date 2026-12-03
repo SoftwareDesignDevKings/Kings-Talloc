@@ -41,12 +41,17 @@ const signIn = (defaultRole, userRoles = []) => {
     getServerSession.mockResolvedValue({ user: { email } });
     getCachedCurrentAccount.mockResolvedValue({ email, defaultRole, userRoles, profileId: email, authVersion: '' });
 };
-const upload = ({ schoolId = 'partner', studentName = 'Jo Smith', file = new File([PNG], 'jo.png', { type: 'image/png' }), origin = 'http://localhost', headers = {}, signal } = {}) => {
+const upload = async ({ schoolId = 'partner', studentName = 'Jo Smith', file = new File([PNG], 'jo.png', { type: 'image/png' }), origin = 'http://localhost', headers = {}, signal } = {}) => {
     const form = new FormData();
     if (schoolId !== null) form.append('schoolId', schoolId);
     if (studentName !== null) form.append('studentName', studentName);
     if (file !== null) form.append('file', file);
-    return POST(new Request('http://localhost/api/timetables/extract', { method: 'POST', body: form, headers: { ...(origin && { origin }), ...headers }, signal }));
+    // Encoded up front so the request carries a Content-Length, as a browser's does.
+    const encoded = new Response(form);
+    const body = new Uint8Array(await encoded.arrayBuffer());
+    const sized = { 'content-type': encoded.headers.get('content-type'), 'content-length': String(body.length) };
+    const all = Object.fromEntries(Object.entries({ ...sized, ...(origin && { origin }), ...headers }).filter(([, value]) => value !== null));
+    return POST(new Request('http://localhost/api/timetables/extract', { method: 'POST', body, headers: all, signal }));
 };
 const days = { monday: [], tuesday: [], wednesday: [], thursday: [], friday: [] };
 const answer = { name: 'Smith, Jo', yearLevel: 10, distinguishesWeeks: true,
@@ -149,6 +154,7 @@ test.each([
     [{ file: new File(['PK\u0003\u0004'], 'jo.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) }, 415, 'badType'],
     [{ file: new File([new Uint8Array(4 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' }) }, 413, 'tooLarge'],
     [{ headers: { 'content-length': String(6 * 1024 * 1024) } }, 413, 'tooLarge'],
+    [{ headers: { 'content-length': null } }, 411, 'lengthRequired'],
     [{ file: null }, 400, undefined],
     [{ schoolId: '../users' }, 400, undefined],
     [{ schoolId: 'missing' }, 404, undefined],

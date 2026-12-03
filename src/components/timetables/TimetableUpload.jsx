@@ -104,7 +104,7 @@ const UploadResult = ({ reading, studentName, cells, disabled, onApply, headingR
  * staff to check. Each read is for the open student only: leaving this editor stops
  * it, and an answer that arrives after that is thrown away.
  */
-const TimetableUpload = ({ school, studentName, cells, disabled, onApply }) => {
+const TimetableUpload = ({ school, studentName, cells, disabled, onApply, onReadingChange }) => {
     const inputId = useId();
     const hintId = useId();
     const [file, setFile] = useState(null);
@@ -116,6 +116,9 @@ const TimetableUpload = ({ school, studentName, cells, disabled, onApply }) => {
     const headingRef = useRef(null);
     const errorRef = useRef(null);
 
+    // The editor holds off saving while a read runs, since a save would cancel it.
+    useEffect(() => { onReadingChange?.(reading); }, [reading, onReadingChange]);
+    useEffect(() => () => onReadingChange?.(false), [onReadingChange]);
     // A read belongs to the student it was started for.
     useEffect(() => {
         setResult(null);

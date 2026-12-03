@@ -5,7 +5,8 @@ import { TIMETABLE_LIMITS, cleanTimetable, matchPeriods } from './timetableValid
 
 // Vercel refuses request bodies over about 4.5 MB, so a file stays under 4 MB with room for the form.
 // As base64 a 4 MB image is about 5.4 MB, inside the API's 10 MB per-image limit.
-export const UPLOAD_LIMITS = { bytes: 4 * 1024 * 1024, textCharacters: 100000, unmapped: 40, notes: 10, otherStudents: 20, text: 200, studentName: 120 };
+// Base64 grows a file by a third, so images stop at 3.75 MB to stay under the API's 5 MB per image.
+export const UPLOAD_LIMITS = { bytes: 4 * 1024 * 1024, imageBytes: 3.75 * 1024 * 1024, textCharacters: 100000, unmapped: 40, notes: 10, otherStudents: 20, text: 200, studentName: 120 };
 export const UPLOAD_ACCEPT = '.png,.jpg,.jpeg,.webp,.pdf,.csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,application/pdf,text/csv';
 const DAY_NAMES = { monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday' };
 
@@ -35,7 +36,7 @@ const UPLOAD_TYPES = [
 ];
 export const ACCEPTED_FILES = 'Upload a screenshot (PNG, JPEG or WebP), a PDF, an Excel .xlsx file, or a CSV file.';
 const TOO_LARGE = {
-    image: 'This image is over 4 MB. Crop it to just the timetable and try again.',
+    image: 'This image is too large to read. Crop it to just the timetable and try again.',
     pdf: 'This PDF is over 4 MB. Export only this student\'s pages and try again.',
     text: 'This file is over 4 MB. Keep only the timetable rows and try again.',
 };
@@ -77,7 +78,7 @@ export function readUpload({ bytes, type, name }) {
     const declared = String(type || '').toLowerCase().split(';')[0].trim();
     const match = UPLOAD_TYPES.find(item => item.extensions.includes(extension) && item.types.includes(declared));
     fail(!match, unsupportedFileMessage(name), 'badType', 415);
-    fail(bytes.length > UPLOAD_LIMITS.bytes, TOO_LARGE[match.kind], 'tooLarge', 413);
+    fail(bytes.length > (match.kind === 'image' ? UPLOAD_LIMITS.imageBytes : UPLOAD_LIMITS.bytes), TOO_LARGE[match.kind], 'tooLarge', 413);
     fail(!match.matches(bytes), `This does not look like a real .${extension} file. Open it, save or export it again, and retry.`, 'badType', 415);
     if (match.kind !== 'text') return { kind: match.kind, mediaType: match.mediaType, data: Buffer.from(bytes).toString('base64') };
     const text = decodeText(bytes).trim();

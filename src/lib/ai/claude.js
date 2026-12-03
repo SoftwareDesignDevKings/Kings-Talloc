@@ -34,12 +34,14 @@ const ACCOUNT_CODES = new Set(['organization_on_hold', 'enforced_spend_limit_rea
     'linked_organization_billing_unavailable', 'organization_type_not_supported', 'parent_organization_required']);
 const ACCOUNT_ERRORS = ['OrganizationOnHoldError', 'EnforcedSpendLimitReachedError', 'ContractSpendLimitReachedError', 'LinkedOrganizationSpendLimitReachedError',
     'LinkedOrganizationBillingUnavailableError', 'OrganizationTypeNotSupportedError', 'ParentOrganizationRequiredError', 'AuthenticationError', 'PermissionDeniedError', 'PaymentRequiredError'];
+// An error event part-way through a stream arrives as a plain APIError with no status, only a type.
+const STREAM_BUSY = new Set(['overloaded_error', 'api_error', 'rate_limit_error']);
 const isA = (error, names) => names.some(name => typeof Anthropic[name] === 'function' && error instanceof Anthropic[name]);
 
 const failureKind = error => {
     if (isA(error, ['APIUserAbortError', 'APIConnectionTimeoutError'])) return 'timeout';
     if (ACCOUNT_CODES.has(error?.errorCode) || isA(error, ACCOUNT_ERRORS)) return 'unavailable';
-    if (isA(error, ['APIConnectionError', 'RateLimitError', 'RequestTimeoutError', 'InternalServerError'])) return 'busy';
+    if (isA(error, ['APIConnectionError', 'RateLimitError', 'RequestTimeoutError', 'InternalServerError']) || STREAM_BUSY.has(error?.type ?? error?.error?.type)) return 'busy';
     if (isA(error, ['ContentTooLargeError'])) return 'tooLarge';
     if (isA(error, ['BadRequestError', 'UnprocessableEntityError'])) return 'badRequest';
     return 'failed';

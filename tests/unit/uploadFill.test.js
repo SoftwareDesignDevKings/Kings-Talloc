@@ -76,10 +76,10 @@ describe('preparing a file', () => {
         expect(file).toMatchObject({ name: 'photo.jpg', type: 'image/jpeg', size: 900000 });
     });
 
-    test('a photo still over 4 MB after shrinking is refused with what to do', async () => {
-        mockCompress.mockResolvedValue(new Blob([new Uint8Array(4 * 1024 * 1024 + 1)], { type: 'image/png' }));
+    test('a photo still too large after shrinking is refused with what to do', async () => {
+        mockCompress.mockResolvedValue(new Blob([new Uint8Array(3.75 * 1024 * 1024 + 1)], { type: 'image/png' }));
         await expect(prepareUpload(new File([new Uint8Array(5 * 1024 * 1024)], 'shot.png', { type: 'image/png' })))
-            .rejects.toThrow('This image is still over 4 MB after shrinking it. Crop it to just the timetable and try again.');
+            .rejects.toThrow('This image is still too large after shrinking it. Crop it to just the timetable and try again.');
     });
 
     test('a small screenshot is sent as it is', async () => {

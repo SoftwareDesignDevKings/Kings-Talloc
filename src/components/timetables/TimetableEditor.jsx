@@ -41,6 +41,7 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
     const [phoneDay, setPhoneDay] = useState(WEEKDAYS[0]);
     const [brush, setBrush] = useState('select');
     const [saving, setSaving] = useState(null);
+    const [readingFile, setReadingFile] = useState(false);
     const [error, setError] = useState('');
     const [conflict, setConflict] = useState(false);
     // What the file put in each cell. A cell stays marked while it still holds that.
@@ -196,7 +197,7 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
             </fieldset>
 
             {hasPeriods && (
-                <TimetableUpload school={school} studentName={studentName} cells={cells} disabled={Boolean(saving)} onApply={applyUpload} />
+                <TimetableUpload school={school} studentName={studentName} cells={cells} disabled={Boolean(saving)} onApply={applyUpload} onReadingChange={setReadingFile} />
             )}
 
             <fieldset className={shared.fieldset}>
@@ -277,9 +278,9 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
                     {timetable?.status === 'confirmed' && ' Saving as a draft stops this timetable counting until it is confirmed again.'}
                 </p>
                 <div className={shared.editorActions}>
-                    {timetable?.id && <Button color="tertiary-destructive" size="sm" iconLeading={Trash01} onPress={remove} isLoading={saving === 'delete'} isDisabled={Boolean(saving)}>Delete timetable</Button>}
-                    <Button color="secondary" size="sm" onPress={() => save('draft')} isLoading={saving === 'draft'} showTextWhileLoading isDisabled={Boolean(saving)}>Save draft</Button>
-                    <Button color="primary" size="sm" onPress={() => save('confirmed')} isLoading={saving === 'confirmed'} showTextWhileLoading isDisabled={Boolean(saving)}>Confirm timetable</Button>
+                    {timetable?.id && <Button color="tertiary-destructive" size="sm" iconLeading={Trash01} onPress={remove} isLoading={saving === 'delete'} isDisabled={Boolean(saving) || readingFile}>Delete timetable</Button>}
+                    <Button color="secondary" size="sm" onPress={() => save('draft')} isLoading={saving === 'draft'} showTextWhileLoading isDisabled={Boolean(saving) || readingFile}>Save draft</Button>
+                    <Button color="primary" size="sm" onPress={() => save('confirmed')} isLoading={saving === 'confirmed'} showTextWhileLoading isDisabled={Boolean(saving) || readingFile}>Confirm timetable</Button>
                 </div>
             </div>
         </fieldset>

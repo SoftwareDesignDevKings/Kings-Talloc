@@ -37,7 +37,7 @@ jest.mock('@/firestore/firestoreAdmin', () => ({
                     const ids = [...mockDocuments.keys()].filter(key => key.startsWith(`${collection}/`)).map(key => key.slice(collection.length + 1))
                         .filter(id => id >= first && id <= last).sort().slice(0, count);
                     const read = (await Promise.all(ids.map(id => mockReference(collection, id).get())))
-                        .filter(doc => filters.every(({ field, op, value }) => op === 'array-contains-any' && (doc.data()[field] || []).some(item => value.includes(item))));
+                        .filter(doc => filters.every(({ field, op, value }) => (op === '==' ? doc.data()[field] === value : op === 'array-contains-any' && (doc.data()[field] || []).some(item => value.includes(item)))));
                     mockQueries.push({ collection, filters: [...filters], ids: read.map(doc => doc.id) });
                     // Like Firestore, select() returns only the requested fields.
                     const docs = fields ? read.map(doc => ({ ...doc, data: () => Object.fromEntries(fields.filter(field => field in doc.data()).map(field => [field, doc.data()[field]])) })) : read;
@@ -150,9 +150,13 @@ test('ordinary profile edits do not unnecessarily sign users out', async () => {
 });
 test('account deletion blocks existing sessions and OAuth reprovisioning, even if Firebase cleanup fails', async () => {
     mockRevoke.mockRejectedValueOnce(new Error('Auth cleanup unavailable'));
+    mockDocuments.set('studentTimetables/own', { studentEmail: student, schoolId: 'partner' });
+    mockDocuments.set('studentTimetables/other', { studentEmail: 'someone-else@kings.edu.au', schoolId: 'partner' });
     const response = await deleteAccount(request({ email: student }));
     expect(response.status).toBe(200); expect((await response.json()).warning).toBeTruthy();
     expect(mockDocuments.has(`users/${student}`)).toBe(false); expect(mockDocuments.has(`revokedAccounts/${student}`)).toBe(true);
+    // The deleted student's timetables go with the account; other students' stay.
+    expect(mockDocuments.has('studentTimetables/own')).toBe(false); expect(mockDocuments.has('studentTimetables/other')).toBe(true);
     expect(await authOptions.callbacks.signIn({ user: { email: student } })).toBe(false);
     expect(await getCurrentAccount(student, '')).toBeNull();
 });

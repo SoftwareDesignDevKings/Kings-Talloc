@@ -1,6 +1,9 @@
-import { DateTime } from 'luxon';
 import { closedDayFor, periodTimes, periodsFor, schoolWeek, termFor, weekLetterFor, weekStartOf } from '@/lib/schools/schoolCalendar';
 import { cleanBellTimes, cleanCalendar, cleanPeriods, cleanSchool, cleanStudentLink } from '@/lib/schools/schoolValidation';
+import { DateTime, Settings } from 'luxon';
+
+// Pin "today" so date-based pruning of saved letters and overrides keeps these fixtures.
+Settings.now = () => Date.parse('2027-02-01T00:00:00+11:00');
 
 // Fixture dates only. Term 1 starts on a Wednesday; Sydney daylight saving ends
 // on Sunday 4 April 2027 and starts on Sunday 3 October 2027.
@@ -146,15 +149,25 @@ describe('validation', () => {
         expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: [{ date: '2027-02-05', label: 7 }] }), 'up to 60 characters');
     });
 
-    test('first-week letters keep only the newest three years, so repeated saves never hit the cap', () => {
+    test('first-week letters keep last year onward, so the current year is never dropped and saves never hit the cap', () => {
         const letters = years => years.flatMap(year => [1, 2, 3, 4].map(term => ({ year, term, letter: 'A' })));
-        let saved = { name: 'School', calendarId: 'cal', firstWeekLetters: letters([2027, 2028, 2029]) };
+        let saved = { name: 'School', calendarId: 'cal', firstWeekLetters: letters([2027]) };
         // Each year the form re-sends the stored letters plus the new year's four.
-        for (let year = 2030; year < 2050; year++) {
-            saved = cleanSchool({ ...saved, firstWeekLetters: [...saved.firstWeekLetters, ...letters([year])] });
+        for (let year = 2028; year < 2050; year++) {
+            saved = cleanSchool({ ...saved, firstWeekLetters: [...saved.firstWeekLetters, ...letters([year])] }, { today: DateTime.fromISO(`${year}-03-01`) });
         }
-        expect(saved.firstWeekLetters).toEqual(letters([2047, 2048, 2049]));
-        expect(cleanSchool({ name: 'School', calendarId: 'cal', firstWeekLetters: letters([2030]) }).firstWeekLetters).toEqual(letters([2030]));
+        expect(saved.firstWeekLetters).toEqual(letters([2048, 2049]));
+        // Letters for several later years, entered early, never push out the current year.
+        const early = cleanSchool({ name: 'School', calendarId: 'cal', firstWeekLetters: letters([2026, 2027, 2028, 2029]) }, { today: DateTime.fromISO('2026-06-01') });
+        expect(early.firstWeekLetters).toEqual(letters([2026, 2027, 2028, 2029]));
+    });
+
+    test('week overrides more than a year old are dropped before the cap, so an old school stays saveable', () => {
+        const mondays = (from, count) => Array.from({ length: count }, (_, index) => [DateTime.fromISO(from).plus({ weeks: index }).toISODate(), 'A']);
+        const overrides = Object.fromEntries([...mondays('2022-01-03', 150), ...mondays('2027-01-04', 3)]);
+        const saved = cleanSchool({ name: 'School', calendarId: 'cal', weekOverrides: overrides }, { today: DateTime.fromISO('2027-02-01') });
+        expect(Object.keys(saved.weekOverrides)).toEqual(['2027-01-04', '2027-01-11', '2027-01-18']);
+        expectError(() => cleanSchool({ name: 'School', calendarId: 'cal', weekOverrides: Object.fromEntries(mondays('2027-01-04', 101)) }, { today: DateTime.fromISO('2027-02-01') }), 'up to 100 week overrides');
     });
 
     test.each([
