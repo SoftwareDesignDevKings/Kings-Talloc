@@ -8,6 +8,8 @@ const week = Math.round(today.startOf('week').diff(today.startOf('year').startOf
 const letter = week % 2 === 1 ? 'A' : 'B';
 const calendarName = `E2E calendar ${today.year}`;
 const schoolName = 'E2E Partner High';
+// A Monday in June, inside the fixture's whole-year term.
+const closedDay = DateTime.fromObject({ year: today.year, month: 6, day: 1 }).startOf('week').plus({ weeks: 1 });
 
 const typeDate = async (page, name, date) => {
     const field = page.getByRole('textbox', { name, exact: true });
@@ -34,9 +36,16 @@ test.describe('Schools & Terms @teacherAdmin', () => {
         await page.getByRole('textbox', { name: 'Year', exact: true }).fill(String(today.year));
         await typeDate(page, 'Term 1 starts', `01/01/${today.year}`);
         await typeDate(page, 'Term 1 ends', `31/12/${today.year}`);
+        await page.getByRole('button', { name: 'Add closed day', exact: true }).click();
+        await typeDate(page, 'Closed day 1 date', closedDay.toFormat('dd/MM/yyyy'));
+        await page.getByRole('textbox', { name: 'Closed day 1 name', exact: true }).fill("King's Birthday");
         await page.getByRole('button', { name: 'Create calendar', exact: true }).click();
         const calendarRow = page.getByRole('row').filter({ hasText: calendarName });
         await expect(calendarRow).toContainText(`01/01/${today.year} – 31/12/${today.year}`);
+        await expect(calendarRow).toContainText('1 closed day');
+        await calendarRow.getByRole('button', { name: `Edit ${calendarName}` }).click();
+        await expect(page.getByRole('textbox', { name: 'Closed day 1 name', exact: true })).toHaveValue("King's Birthday");
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
         await page.getByRole('tab', { name: /^Schools/ }).click();
         await page.getByRole('button', { name: 'Add school', exact: true }).first().click();

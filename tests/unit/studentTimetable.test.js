@@ -103,6 +103,14 @@ describe('available intervals', () => {
         expect(staleEntries(value, school)).toEqual([entry('A', 'wednesday', 'Period 3', 'class')]);
     });
 
+    test('a closed day in term yields nothing, and the days around it and the Week A/B cycle are unchanged', () => {
+        const value = timetable(['monday', 'tuesday'].flatMap(day => ['A', 'B'].map(week => entry(week, day, 'Period 1', 'study'))));
+        const closed = { ...calendar, closedDays: [{ date: '2027-02-08', label: 'Pupil-free day' }] };
+        const run = termCalendar => brief(availableIntervals(value, school, termCalendar, { from: '2027-02-08', to: '2027-02-16' }).intervals);
+        expect(run(calendar)).toEqual(['2027-02-08 B Period 1 study', '2027-02-09 B Period 1 study', '2027-02-15 A Period 1 study', '2027-02-16 A Period 1 study']);
+        expect(run(closed)).toEqual(['2027-02-09 B Period 1 study', '2027-02-15 A Period 1 study', '2027-02-16 A Period 1 study']);
+    });
+
     test('period labels match regardless of case and spacing, and the school\'s spelling is returned', () => {
         expect(intervals(timetable([entry('A', 'friday', ' period 3 ', 'study')]), '2027-02-05', '2027-02-05')[0].period).toBe('Period 3');
     });

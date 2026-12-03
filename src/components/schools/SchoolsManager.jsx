@@ -186,6 +186,7 @@ const SchoolsManager = () => {
                                 <Cell label="Terms">
                                     {calendar.terms.length ? <ul className={styles.termList}>
                                         {calendar.terms.map(term => <li key={term.term}><strong>Term {term.term}</strong> {formatTermRange(term)}</li>)}
+                                        {calendar.closedDays?.length > 0 && <li>{calendar.closedDays.length === 1 ? '1 closed day' : `${calendar.closedDays.length} closed days`}</li>}
                                     </ul> : 'No dates yet'}
                                 </Cell>
                                 <Cell label="Schools">{users.length ? users.map(school => school.name).join(', ') : 'None'}</Cell>

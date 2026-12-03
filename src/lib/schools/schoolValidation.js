@@ -3,7 +3,7 @@ import { WEEK_LETTERS, WEEKDAYS, YEAR_LEVELS, periodKey } from './schoolCalendar
 
 // Names and labels appear in every staff view that lists schools, and later in
 // timetables, so only bounded text is stored, whoever sends it.
-export const SCHOOL_LIMITS = { name: 120, periodLabel: 40, periods: 20, overrides: 100, firstWeekLetters: 40, letterYears: 3 };
+export const SCHOOL_LIMITS = { name: 120, periodLabel: 40, periods: 20, overrides: 100, firstWeekLetters: 40, letterYears: 3, closedDays: 40, closedDayLabel: 60 };
 const WEEKDAY_NAMES = { monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday' };
 
 export class SchoolInputError extends Error {
@@ -23,7 +23,30 @@ export const validIsoDate = value => typeof value === 'string' && /^\d{4}-\d{2}-
 export const validTime = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 const validYear = year => Number.isInteger(year) && year >= 2000 && year <= 2100;
 
-/** A calendar's name, year and one to four ordered, non-overlapping terms within that year. */
+const displayDate = iso => iso.split('-').reverse().join('/');
+
+/**
+ * Public holidays and other days a school is shut during term. Optional: a calendar
+ * without them has none. Each must be a weekday inside one of the calendar's terms,
+ * since outside a term every day is already a holiday.
+ */
+export function cleanClosedDays(input, terms) {
+    const days = input ?? [];
+    fail(!Array.isArray(days) || days.length > SCHOOL_LIMITS.closedDays, `Enter up to ${SCHOOL_LIMITS.closedDays} closed days.`);
+    const seen = new Set();
+    return days.map(item => {
+        fail(!isObject(item) || !validIsoDate(item.date), 'Each closed day needs a valid date.');
+        const label = item.label ?? '';
+        fail(typeof label !== 'string' || label.trim().length > SCHOOL_LIMITS.closedDayLabel, `Closed day names can be up to ${SCHOOL_LIMITS.closedDayLabel} characters.`);
+        fail(DateTime.fromISO(item.date).weekday > 5, `${displayDate(item.date)} is a weekend, so it is already closed.`);
+        fail(!terms.some(term => term.start <= item.date && item.date <= term.end), `${displayDate(item.date)} is not in a term, so it is already a holiday.`);
+        fail(seen.has(item.date), `${displayDate(item.date)} is entered as a closed day more than once.`);
+        seen.add(item.date);
+        return { date: item.date, label: label.trim() };
+    }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** A calendar's name, year, one to four ordered, non-overlapping terms within that year, and any closed days in them. */
 export function cleanCalendar(input) {
     fail(!isObject(input), 'Invalid calendar.');
     const name = text(input.name, 'Calendar name', SCHOOL_LIMITS.name);
@@ -42,7 +65,7 @@ export function cleanCalendar(input) {
         fail(previous?.term === term.term, `Term ${term.term} is entered more than once.`);
         fail(previous && term.start <= previous.end, `Term ${term.term} must start after Term ${previous?.term} ends.`);
     });
-    return { name, year, terms };
+    return { name, year, terms, closedDays: cleanClosedDays(input.closedDays, terms) };
 }
 
 /** One day's periods, sorted by start time; labels unique and times non-overlapping. */

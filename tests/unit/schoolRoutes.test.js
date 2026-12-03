@@ -97,7 +97,7 @@ test('cross-site writes are refused before anything is read or saved', async () 
 
 test('admins create, update and list calendars and schools as cleaned, bounded data', async () => {
     const calendarId = await createCalendar();
-    expect(mockDocs.get(`schoolCalendars/${calendarId}`)).toEqual({ ...calendar, updatedAt: 'server-time', updatedByEmail: 'admin@school.test' });
+    expect(mockDocs.get(`schoolCalendars/${calendarId}`)).toEqual({ ...calendar, closedDays: [], updatedAt: 'server-time', updatedByEmail: 'admin@school.test' });
     const created = await send(schoolsRoute, 'POST', { mode: 'create', school: { ...school(calendarId), name: '  Partner High  ', weekOverrides: { '2027-03-08': 'A' } } });
     const { id } = await created.json();
     expect(created.status).toBe(200);
@@ -107,7 +107,7 @@ test('admins create, update and list calendars and schools as cleaned, bounded d
     expect(mockDocs.get(`schools/${id}`).weekOverrides).toEqual({});
     mockDocs.set('users/student@school.test', { schoolId: id });
     const listed = await (await schoolsRoute.GET()).json();
-    expect(listed.calendars).toEqual([{ id: calendarId, ...calendar }]);
+    expect(listed.calendars).toEqual([{ id: calendarId, ...calendar, closedDays: [] }]);
     expect(listed.schools).toEqual([{ id, ...school(calendarId), weekOverrides: {}, bellTimes: { ...school(calendarId).bellTimes, weekdays: {} }, studentCount: 1 }]);
     expect((await (await calendarsRoute.GET()).json()).calendars).toEqual(listed.calendars);
 });
@@ -124,6 +124,21 @@ test.each([
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect((await response.json()).message).toBe(message);
     expect([...mockDocs.keys()]).toEqual(['schoolCalendars/cal']);
+});
+
+test('closed days are saved cleaned, listed, replaced in full and refused outside a term', async () => {
+    const closedDays = [{ date: '2027-03-08', label: ' Canberra Day ' }, { date: '2027-02-05' }];
+    const created = await send(calendarsRoute, 'POST', { mode: 'create', calendar: { ...calendar, closedDays } });
+    const { id } = await created.json();
+    expect(mockDocs.get(`schoolCalendars/${id}`).closedDays).toEqual([{ date: '2027-02-05', label: '' }, { date: '2027-03-08', label: 'Canberra Day' }]);
+    expect((await (await calendarsRoute.GET()).json()).calendars[0].closedDays).toEqual(mockDocs.get(`schoolCalendars/${id}`).closedDays);
+    // Saving without them removes them, as every calendar save is a full replace.
+    expect((await send(calendarsRoute, 'POST', { mode: 'update', id, calendar })).status).toBe(200);
+    expect(mockDocs.get(`schoolCalendars/${id}`).closedDays).toEqual([]);
+    const outside = await send(calendarsRoute, 'POST', { mode: 'update', id, calendar: { ...calendar, closedDays: [{ date: '2027-04-14' }] } });
+    expect(outside.status).toBe(400);
+    expect((await outside.json()).message).toBe('14/04/2027 is not in a term, so it is already a holiday.');
+    expect(mockDocs.get(`schoolCalendars/${id}`).closedDays).toEqual([]);
 });
 
 test('calendars in use and schools with linked students cannot be deleted', async () => {

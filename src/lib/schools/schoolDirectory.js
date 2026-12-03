@@ -14,8 +14,8 @@ export const readSchoolDirectory = () => cached('schools:directory', 86400, asyn
     const counts = await Promise.all(schools.docs.map(doc => adminDb.collection('users').where('schoolId', '==', doc.id).count().get()));
     return {
         calendars: calendars.docs.map(doc => {
-            const { name = '', year = null, terms = [] } = doc.data();
-            return { id: doc.id, name, year, terms };
+            const { name = '', year = null, terms = [], closedDays = [] } = doc.data();
+            return { id: doc.id, name, year, terms, closedDays };
         }).sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || byName(a, b)),
         schools: schools.docs.map((doc, index) => {
             const { name = '', calendarId = '', firstWeekLetters = [], weekOverrides = {}, bellTimes = { periods: [], weekdays: {} } } = doc.data();

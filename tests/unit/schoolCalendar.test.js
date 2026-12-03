@@ -1,4 +1,5 @@
-import { periodTimes, periodsFor, schoolWeek, termFor, weekLetterFor, weekStartOf } from '@/lib/schools/schoolCalendar';
+import { DateTime } from 'luxon';
+import { closedDayFor, periodTimes, periodsFor, schoolWeek, termFor, weekLetterFor, weekStartOf } from '@/lib/schools/schoolCalendar';
 import { cleanBellTimes, cleanCalendar, cleanPeriods, cleanSchool, cleanStudentLink } from '@/lib/schools/schoolValidation';
 
 // Fixture dates only. Term 1 starts on a Wednesday; Sydney daylight saving ends
@@ -96,16 +97,53 @@ describe('bell times', () => {
     });
 });
 
+describe('closed days', () => {
+    const closed = { ...calendar, closedDays: [{ date: '2027-06-14', label: "King's Birthday" }] };
+
+    test('a closed Monday is found by date, keeps its week number and letter, and leaves the days around it alone', () => {
+        expect(closedDayFor(closed, '2027-06-14')).toEqual({ date: '2027-06-14', label: "King's Birthday" });
+        expect(closedDayFor(closed, '2027-06-15')).toBeNull();
+        expect(closedDayFor(calendar, '2027-06-14')).toBeNull();
+        expect(closedDayFor(closed, 'not a date')).toBeNull();
+        // Week numbering and the Week A/B cycle are the same with or without the closed day, all term.
+        for (let day = DateTime.fromISO('2027-04-27'); day.toISODate() <= '2027-07-02'; day = day.plus({ days: 1 })) {
+            expect(schoolWeek(school, closed, day.toISODate())).toEqual(schoolWeek(school, calendar, day.toISODate()));
+        }
+        expect(schoolWeek(school, closed, '2027-06-14')).toMatchObject({ term: 2, week: 8 });
+    });
+});
+
 describe('validation', () => {
     const expectError = (run, message) => expect(run).toThrow(message);
     const terms = [{ term: 2, start: '2027-04-27', end: '2027-07-02' }, { term: 1, start: '2027-02-03', end: '2027-04-09' }];
 
     test('calendars keep trimmed names and terms in order', () => {
         expect(cleanCalendar({ name: '  Partner schools  ', year: 2027, terms, extra: 'ignored' }))
-            .toEqual({ name: 'Partner schools', year: 2027, terms: [...terms].reverse() });
+            .toEqual({ name: 'Partner schools', year: 2027, terms: [...terms].reverse(), closedDays: [] });
         const oneDay = [{ term: 1, start: '2027-02-03', end: '2027-02-03' }];
         expect(cleanCalendar({ name: 'One day', year: 2027, terms: oneDay }).terms).toEqual(oneDay);
         expect(termFor({ terms: oneDay }, '2027-02-03').term).toBe(1);
+    });
+
+    test('closed days are optional, trimmed, sorted and must be weekdays inside a term', () => {
+        // A calendar saved before closed days existed has none.
+        expect(cleanCalendar({ name: 'Old', year: 2027, terms }).closedDays).toEqual([]);
+        expect(cleanCalendar({ name: 'Old', year: 2027, terms, closedDays: null }).closedDays).toEqual([]);
+        expect(cleanCalendar({ name: 'Holidays', year: 2027, terms, closedDays: [
+            { date: '2027-06-14', label: "  King's Birthday  " }, { date: '2027-04-28', label: '' }, { date: '2027-02-05' },
+        ] }).closedDays).toEqual([
+            { date: '2027-02-05', label: '' }, { date: '2027-04-28', label: '' }, { date: '2027-06-14', label: "King's Birthday" },
+        ]);
+        const many = Array.from({ length: 41 }, (_, index) => ({ date: `2027-05-${String((index % 28) + 1).padStart(2, '0')}` }));
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: many }), 'Enter up to 40 closed days.');
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: 'none' }), 'Enter up to 40 closed days.');
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: [{ date: '2027-02-30' }] }), 'Each closed day needs a valid date.');
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: ['2027-02-05'] }), 'Each closed day needs a valid date.');
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: [{ date: '2027-04-14' }] }), '14/04/2027 is not in a term, so it is already a holiday.');
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: [{ date: '2027-02-06' }] }), '06/02/2027 is a weekend');
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: [{ date: '2027-02-05' }, { date: '2027-02-05', label: 'Again' }] }), 'more than once');
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: [{ date: '2027-02-05', label: 'x'.repeat(61) }] }), 'up to 60 characters');
+        expectError(() => cleanCalendar({ name: 'C', year: 2027, terms, closedDays: [{ date: '2027-02-05', label: 7 }] }), 'up to 60 characters');
     });
 
     test('first-week letters keep only the newest three years, so repeated saves never hit the cap', () => {
