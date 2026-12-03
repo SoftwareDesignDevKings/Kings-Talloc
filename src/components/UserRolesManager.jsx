@@ -529,6 +529,22 @@ const UserRolesManager = () => {
                                             </div>
                                         </div>
                                     )}
+                                    {userHasTutorAccess && (
+                                        <div className={styles.modalSection}>
+                                            <label htmlFor="tutorCoverage" className={styles.sectionLabel}>
+                                                Tutor Class Coverage
+                                            </label>
+                                            <MultiSelect
+                                                id="tutorCoverage" aria-label="Tutor Class Coverage" placeholder="Select..."
+                                                items={tutorCoverageOptions} groups={tutorCoverageOptionGroups}
+                                                selectedItems={tutorCoverage} onSelectionChange={setTutorCoverage}
+                                                isMulti isClearable shouldFlip={false} portalContainer={coveragePortal}
+                                                isOpen={coverageMenuOpen} onOpenChange={setCoverageMenuOpen}
+                                                emptyMessage={query => query ? 'No matching Canvas courses' : 'No Canvas courses synced'}
+                                            />
+                                        </div>
+                                    )}
+                                    {/* Last, so the coverage menu above (which never flips upward) keeps its room below. */}
                                     <div className={styles.modalSection}>
                                         <div className={styles.schoolFields}>
                                             <Select label="School" size="md" placeholder="No school" className={styles.schoolField}
@@ -549,21 +565,6 @@ const UserRolesManager = () => {
                                                 : schoolsFailed ? 'Schools could not be loaded, so the school link will stay as it is.' : 'Loading schools…'}
                                         </div>
                                     </div>
-                                    {userHasTutorAccess && (
-                                        <div className={styles.modalSection}>
-                                            <label htmlFor="tutorCoverage" className={styles.sectionLabel}>
-                                                Tutor Class Coverage
-                                            </label>
-                                            <MultiSelect
-                                                id="tutorCoverage" aria-label="Tutor Class Coverage" placeholder="Select..."
-                                                items={tutorCoverageOptions} groups={tutorCoverageOptionGroups}
-                                                selectedItems={tutorCoverage} onSelectionChange={setTutorCoverage}
-                                                isMulti isClearable shouldFlip={false} portalContainer={coveragePortal}
-                                                isOpen={coverageMenuOpen} onOpenChange={setCoverageMenuOpen}
-                                                emptyMessage={query => query ? 'No matching Canvas courses' : 'No Canvas courses synced'}
-                                            />
-                                        </div>
-                                    )}
                                 </div>
                                 <div className="modal-footer border-top-0 pt-0">
                                     <Button
