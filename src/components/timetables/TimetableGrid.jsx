@@ -7,14 +7,15 @@ import { entryKey, periodsForWeekday } from '@/lib/schools/studentTimetable';
 import { DAY_NAMES, KIND_LABELS, KIND_OPTIONS } from './timetableFormat';
 import styles from '@/styles/timetables.module.css';
 
-const describe = (week, day, period, entry) => `Week ${week}, ${DAY_NAMES[day]}, ${period.label}, ${period.start} to ${period.end}: `
-    + (entry ? `${KIND_LABELS[entry.kind]}${entry.label ? `, ${entry.label}` : ''}` : 'not entered');
+const describe = (week, day, period, entry, uploaded) => `Week ${week}, ${DAY_NAMES[day]}, ${period.label}, ${period.start} to ${period.end}: `
+    + (entry ? `${KIND_LABELS[entry.kind]}${entry.label ? `, ${entry.label}` : ''}${uploaded ? ', from file, not saved' : ''}` : 'not entered');
 
 /**
  * One week as weekday columns, each listing that day's own periods. One cell is in
- * the tab order; arrow keys move, S, T and C set a kind and Delete clears.
+ * the tab order; arrow keys move, S, T and C set a kind and Delete clears. Cells
+ * filled from an uploaded file and not yet saved are marked in words, not colour alone.
  */
-const TimetableGrid = ({ week, school, cells, selected, phoneDay, hintId, onSelect, onActivate, onSetKind }) => {
+const TimetableGrid = ({ week, school, cells, fromUpload, selected, phoneDay, hintId, onSelect, onActivate, onSetKind }) => {
     const periods = Object.fromEntries(WEEKDAYS.map(day => [day, periodsForWeekday(school, day)]));
     const rows = Math.max(0, ...WEEKDAYS.map(day => periods[day].length));
     const buttons = useRef(new Map());
@@ -82,11 +83,12 @@ const TimetableGrid = ({ week, school, cells, selected, phoneDay, hintId, onSele
                             const entry = cells[entryKey(cell)];
                             const id = `${day}|${period.label}`;
                             const isSelected = selectedHere?.day === day && selectedHere?.period === period.label;
+                            const uploaded = Boolean(entry && fromUpload?.has(entryKey(cell)));
                             return (
                                 <td key={day} aria-selected={isSelected} className={otherDay}>
                                     <button type="button" ref={node => { if (node) buttons.current.set(id, node); else buttons.current.delete(id); }}
                                         tabIndex={id === tabStop ? 0 : -1} data-kind={entry?.kind || 'unset'} data-selected={isSelected || undefined}
-                                        className={styles.cell} aria-label={describe(week, day, period, entry)}
+                                        data-uploaded={uploaded || undefined} className={styles.cell} aria-label={describe(week, day, period, entry, uploaded)}
                                         onClick={() => onActivate(cell)} onKeyDown={onKeyDown(dayIndex, row, cell)}>
                                         <span className={styles.cellPeriod}>{period.label}</span>
                                         <span className={styles.cellTime}>{period.start}–{period.end}</span>
@@ -95,6 +97,7 @@ const TimetableGrid = ({ week, school, cells, selected, phoneDay, hintId, onSele
                                             {entry ? KIND_LABELS[entry.kind] : 'Not entered'}
                                         </span>
                                         {entry?.label && <span className={styles.cellLabel}>{entry.label}</span>}
+                                        {uploaded && <span className={styles.cellUpload}>From file</span>}
                                     </button>
                                 </td>
                             );

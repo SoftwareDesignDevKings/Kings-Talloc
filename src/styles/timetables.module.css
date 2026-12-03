@@ -93,3 +93,32 @@
     .grid .otherDay { display: none; }
     .grid .emptyCell { display: none; }
 }
+
+/* Fill from a file */
+.uploadRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* The native input stays focusable for keyboards and screen readers; its label is what people see. */
+.fileInput { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.fileLabel { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 8px 12px; border: 1px solid var(--uui-color-border-primary); border-radius: 8px; background: var(--uui-color-bg-primary); font-size: .875rem; font-weight: 600; color: var(--uui-color-text-secondary); cursor: pointer; }
+.fileLabel:hover { background: var(--uui-color-bg-primary_hover); }
+.fileLabel svg { width: 18px; height: 18px; color: var(--uui-color-fg-quaternary); }
+.fileInput:focus-visible + .fileLabel { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.fileInput:disabled + .fileLabel { cursor: not-allowed; opacity: .5; }
+.fileName { min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-size: .875rem; color: var(--uui-color-text-primary); }
+.uploadResult { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--uui-color-border-secondary); border-radius: 8px; }
+.uploadResult h4 { margin: 0; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); overflow-wrap: anywhere; }
+.uploadResult h4:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.nameCheck { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; font-size: .875rem; }
+.nameCheck div { min-width: 0; }
+.nameCheck dt { font-weight: 500; color: var(--uui-color-text-tertiary); }
+.nameCheck dd { margin: 0; font-weight: 600; color: var(--uui-color-text-primary); overflow-wrap: anywhere; }
+.uploadResult > p { margin: 0; }
+.uploadSummary { font-size: .875rem; color: var(--uui-color-text-secondary); }
+.uploadList h5 { margin: 0; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); }
+.uploadList p { margin: 2px 0 4px; }
+.uploadList ul { margin: 0; padding-left: 20px; font-size: .875rem; overflow-wrap: anywhere; }
+.uploadList li span { color: var(--uui-color-text-primary); }
+.inlineIcon { width: 16px; height: 16px; margin-right: 2px; vertical-align: -3px; color: var(--uui-color-fg-warning-primary); }
+/* Filled from a file and not saved yet: a dotted inner ring plus the words "From file". */
+.cell[data-uploaded] { outline: 2px dotted var(--tks-secondary); outline-offset: -4px; }
+.cell[data-uploaded]:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.cellUpload { font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--tks-secondary); }
