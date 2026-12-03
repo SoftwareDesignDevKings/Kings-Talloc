@@ -95,6 +95,10 @@ const LinkStudentsForm = ({ schools, onLink }) => {
                         <p>{result.notSignedIn.length} {result.notSignedIn.length === 1 ? 'student has' : 'students have'} not signed in yet, so {result.notSignedIn.length === 1 ? 'was' : 'were'} not changed. Link the class again after they sign in.</p>
                         <ul className={styles.emailList}>{result.notSignedIn.map(email => <li key={email}>{email}</li>)}</ul>
                     </>}
+                    {result.duplicates?.length > 0 && <>
+                        <p>{result.duplicates.length} {result.duplicates.length === 1 ? 'student has' : 'students have'} more than one account, so {result.duplicates.length === 1 ? 'was' : 'were'} not changed. Remove the extra account in Manage Users, then link the class again.</p>
+                        <ul className={styles.emailList}>{result.duplicates.map(email => <li key={email}>{email}</li>)}</ul>
+                    </>}
                 </div>}
             </div>
             <div className={styles.editorActions}>

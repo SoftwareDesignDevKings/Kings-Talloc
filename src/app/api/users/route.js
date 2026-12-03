@@ -107,11 +107,14 @@ export async function DELETE(request) {
         fail(!validAccountEmail(email), 'A valid email is required.', 400);
         const profile = await findAccountProfile(email);
         const id = profile?.id || email;
+        // A student's timetables go with the account, so a later account with the same email starts clean.
+        const timetables = await adminDb.collection('studentTimetables').where('studentEmail', '==', email.toLowerCase()).limit(400).get();
         // Commit revocation first: even Firebase cleanup failure cannot restore access.
         const batch = adminDb.batch();
         batch.set(adminDb.collection('revokedAccounts').doc(email.toLowerCase()), { revokedAt: FieldValue.serverTimestamp() });
         batch.delete(profile?.ref || adminDb.collection('users').doc(id));
         batch.delete(adminDb.collection('calendarFeedSecrets').doc(id));
+        timetables.docs.forEach(doc => batch.delete(doc.ref));
         await batch.commit();
         await Promise.all([invalidateCurrentAccount(email), invalidateCurrentAccount(id), invalidateAvailability(), invalidateAccountDirectory(), invalidateSchoolDirectory()]);
         let warning;
