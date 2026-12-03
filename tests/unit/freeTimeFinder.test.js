@@ -153,6 +153,16 @@ describe('who is free', () => {
         expect(reasons([booking('09:00', '10:00', { createdByStudent: true, approvalStatus: 'pending' })])).toEqual([]);
     });
 
+    test('a student who is staff on an approved session then is not free either', () => {
+        // Ana also tutors: she is staff on another student's session.
+        const tutoring = booking('09:00', '10:00', { title: 'Year 8 help', staff: [{ value: ana.email }], students: [{ value: 'other@school.test' }] });
+        const result = slot(find({ bookings: [tutoring] }), MON_P1);
+        expect(result.unavailable).toEqual([{ email: ana.email, reason: 'booked', booking: { title: 'Year 8 help', start: at('09:00').toISOString(), end: at('10:00').toISOString() } }]);
+        expect(result.free.map(item => item.email)).toEqual([ben.email]);
+        // Not while it is unapproved.
+        expect(slot(find({ bookings: [{ ...tutoring, createdByStudent: true, approvalStatus: 'pending' }] }), MON_P1).free).toHaveLength(2);
+    });
+
     test('a pending request does not block but is reported, as booking over it declines it', () => {
         const result = slot(find({ pendingRequests: [booking('09:00', '09:30', { createdByStudent: true, approvalStatus: 'pending' })] }), MON_P1);
         expect(result.free[0]).toEqual({ email: ana.email, kind: 'study', label: 'Study', pendingRequest: { start: at('09:00').toISOString(), end: at('09:30').toISOString() } });
