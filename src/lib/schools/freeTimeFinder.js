@@ -179,8 +179,11 @@ export function findFreeTime({
                 : tutorSources(email, availability, bookings).some(source => overlaps(source, times)) ? 'booked' : null;
             if (!status) return [];
             const notEligibleFor = freeEmails.filter(student => !(eligibility[student] || []).map(emailOf).includes(email));
+            // Booking this tutor declines their overlapping pending requests, as it does a student's.
+            const pending = pendingRequests.find(item => overlaps(item, times) && staffEmails(item).includes(email));
             return [{
                 email, name: tutor.name || email, status, eligible: freeEmails.length > 0 && !notEligibleFor.length, notEligibleFor,
+                ...(pending && { pendingRequest: { start: iso(pending.start), end: iso(pending.end) } }),
                 locations: [...new Set(touching.map(interval => interval.locationType))].sort(),
                 // The part of the period a partly available tutor covers.
                 overlap: status === 'partial' ? touching.map(interval => ({

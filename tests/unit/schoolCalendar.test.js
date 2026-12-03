@@ -1,4 +1,3 @@
-import { DateTime } from 'luxon';
 import { closedDayFor, periodTimes, periodsFor, schoolWeek, termFor, weekLetterFor, weekStartOf } from '@/lib/schools/schoolCalendar';
 import { cleanBellTimes, cleanCalendar, cleanPeriods, cleanSchool, cleanStudentLink } from '@/lib/schools/schoolValidation';
 import { DateTime, Settings } from 'luxon';

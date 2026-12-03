@@ -109,7 +109,10 @@ const SlotDetail = forwardRef(({ slot, total, students, tutorDays, onBook }, hea
                     <h4>Tutors</h4>
                     {!slot.tutors.length && <p className={shared.hint}>No tutor has availability in this period.</p>}
                     <TutorGroup title="Available for the whole period" tutors={groups.ready} students={students} tutorDays={tutorDays} date={slot.date}>
-                        {item => <span className={styles.personMeta}>{item.locations.map(location => LOCATION_TEXT[location] || location).join(' or ')}</span>}
+                        {item => <>
+                            <span className={styles.personMeta}>{item.locations.map(location => LOCATION_TEXT[location] || location).join(' or ')}</span>
+                            {item.pendingRequest && <span className={styles.personWarning}>{`Has a pending request ${range(item.pendingRequest)}. Booking this time declines it.`}</span>}
+                        </>}
                     </TutorGroup>
                     <TutorGroup title="Available, but not eligible" tutors={groups.notEligible} students={students} tutorDays={tutorDays} date={slot.date}>
                         {(item, people) => <span className={styles.personWarning}>
