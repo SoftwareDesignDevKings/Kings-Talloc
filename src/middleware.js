@@ -71,7 +71,7 @@ export async function middleware(req) {
     }
 
     // admin + teacher routes
-    const adminTeacherRoutes = ['/classes'];
+    const adminTeacherRoutes = ['/classes', '/timetables'];
     const isAdminTeacherRoute = adminTeacherRoutes.some(route => pathname.startsWith(route));
     const isAdminOrTeacher = userRole === 'admin' || userRole === 'teacher' || userRoles.includes('admin') || userRoles.includes('teacher');
     if (isAdminTeacherRoute && !isAdminOrTeacher) {
@@ -100,6 +100,7 @@ export const config = {
         '/userRoles/:path*',
         '/calendar/:path*',
         '/classes/:path*',
+        '/timetables/:path*',
         '/admin/:path*',
         '/tutorHours/:path*',
         '/maintenance',
