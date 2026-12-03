@@ -47,12 +47,17 @@ jest.mock('@/firestore/firestoreAdmin', () => ({
 jest.mock('@/lib/security/serverAuth', () => ({ getRequiredAdminSession: jest.fn(), getRequiredAdminOrTeacherSession: jest.fn() }));
 jest.mock('@/lib/security/accountState', () => ({
     validAccountEmail: email => typeof email === 'string' && /^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(email),
-    findAccountProfile: async (email, read) => { const doc = await read(mockRef('users', email.toLowerCase())); return doc.exists ? doc : null; },
+    findAccountProfile: async (email, read) => {
+        if (email === 'dup@school.test') throw new Error('Multiple profiles have this email; contact an administrator.');
+        const doc = await read(mockRef('users', email.toLowerCase())); return doc.exists ? doc : null;
+    },
 }));
 jest.mock('@/lib/security/accountDirectory', () => ({ invalidateAccountDirectory: jest.fn() }));
 jest.mock('@/lib/canvas/canvasReference', () => ({ readClassDirectory: async () => mockClasses }));
 
 const { getRequiredAdminSession, getRequiredAdminOrTeacherSession } = require('@/lib/security/serverAuth');
+// Pin "today" so date-based pruning of saved letters and overrides keeps these fixtures.
+require('luxon').Settings.now = () => Date.parse('2027-02-01T00:00:00+11:00');
 const schoolsRoute = require('@/app/api/schools/route');
 const calendarsRoute = require('@/app/api/schools/calendars/route');
 const studentsRoute = require('@/app/api/schools/students/route');
@@ -151,7 +156,7 @@ test('a class links its signed-in students to a school and reports those not yet
     mockDocs.set('users/ben@school.test', { name: 'Ben' });
     mockClasses = [{ id: '101', students: [{ email: 'Ana@School.test' }, { email: 'ben@school.test' }, { email: 'new@school.test' }, { email: 'ana@school.test' }, { email: '' }] }];
     const response = await send(studentsRoute, 'POST', { courseId: '101', schoolId: 'partner', yearLevel: 10 });
-    expect(await response.json()).toEqual({ linked: 2, notSignedIn: ['new@school.test'] });
+    expect(await response.json()).toEqual({ linked: 2, notSignedIn: ['new@school.test'], duplicates: [] });
     expect(mockDocs.get('users/ana@school.test')).toEqual({ name: 'Ana', schoolId: 'partner', yearLevel: 10 });
     expect(mockDocs.has('users/new@school.test')).toBe(false);
     // Without a year level, each student's own year is kept; null unlinks the class.
@@ -160,6 +165,16 @@ test('a class links its signed-in students to a school and reports those not yet
     // Only an explicit null clears year levels while unlinking.
     await send(studentsRoute, 'POST', { courseId: '101', schoolId: null, yearLevel: null });
     expect(mockDocs.get('users/ana@school.test')).toEqual({ name: 'Ana' });
+});
+
+test('a student with two profiles is reported and the rest of the class is still linked', async () => {
+    mockDocs.set('schools/partner', { name: 'Partner High' });
+    mockDocs.set('users/ana@school.test', { name: 'Ana' });
+    mockClasses = [{ id: '101', students: [{ email: 'ana@school.test' }, { email: 'dup@school.test' }] }];
+    const response = await send(studentsRoute, 'POST', { courseId: '101', schoolId: 'partner' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ linked: 1, notSignedIn: [], duplicates: ['dup@school.test'] });
+    expect(mockDocs.get('users/ana@school.test')).toEqual({ name: 'Ana', schoolId: 'partner' });
 });
 
 test.each([
