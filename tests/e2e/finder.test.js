@@ -87,4 +87,57 @@ test.describe('Free Time Finder @teacherOnly', () => {
         await page.getByRole('button', { name: `${slotName}: 0 of 2 students free`, exact: true }).click();
         await expect(page.locator('section').filter({ has: heading })).toContainText(`${john.name}Year 12 · Already booked in a session then (Tutoring: E2E Partner High, 08:40–09:40)`);
     });
+
+    test('the suggested plan books through the usual form, then stops suggesting those students; its summary is a fixture', async ({ page }) => {
+        // Both are also free on Tuesday with the tutor there, so after booking Monday the plan could suggest them again.
+        const tuesday = { week: 'A', day: 'tuesday', period: 'Period 1', kind: 'study', label: 'Study' };
+        await seedStudentTimetableInEmulator('e2e-john', { ...timetable(john.email, 'study'), entries: [...entries('study'), tuesday, { ...tuesday, week: 'B' }] });
+        await seedStudentTimetableInEmulator('e2e-jane', { ...timetable(jane.email, 'tutored'), entries: [...entries('tutored'), tuesday, { ...tuesday, week: 'B' }] });
+        const tuesdayAt = time => DateTime.fromISO(`${monday.plus({ days: 1 }).toISODate()}T${time}`, { zone: 'Australia/Sydney' }).toJSDate();
+        await seedTutorAvailabilityInEmulator('e2e-finder-availability-tuesday', { title: 'Availability', tutor: tutorEmail, start: tuesdayAt('08:00'), end: tuesdayAt('12:00'), workType: ['work'], locationType: 'onsite' });
+        // Never the real model: the summary route is answered here, and what the page sends is checked.
+        const summaryRequests = [];
+        await page.route('**/api/finder/summary', async route => {
+            summaryRequests.push(route.request().postDataJSON());
+            await route.fulfill({ json: { model: 'fixture', summary: { headline: 'One session fits both students.', paragraphs: ['Tutor 1 can take Monday Period 1.'], points: ['Review and book it.'] } } });
+        });
+
+        await page.goto('/finder');
+        await expect(page.getByText(/^Comparing 2 students at E2E Partner High/)).toBeVisible();
+        await page.getByRole('button', { name: 'Next week', exact: true }).click();
+        const plan = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Suggested plan', exact: true }) });
+        const suggestions = plan.getByRole('list', { name: 'Suggested sessions' }).getByRole('listitem');
+        await expect(suggestions).toHaveCount(1);
+        await expect(suggestions.first()).toContainText(`${monday.toFormat('ccc d LLL')}, Period 1 08:40–09:40`);
+        await expect(suggestions.first()).toContainText(`Tutor: ${tutor}`);
+        await expect(suggestions.first()).toContainText(`2 students: ${[jane.name, john.name].sort((a, b) => a.localeCompare(b)).join(', ')}`);
+        await expect(plan.getByText('Students placed', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText('2 of 2');
+
+        await plan.getByRole('button', { name: 'Write a summary', exact: true }).click();
+        const summary = plan.locator('section').filter({ has: page.getByRole('heading', { name: 'One session fits both students.' }) });
+        await expect(summary).toContainText('Written by Claude from these figures. Only counts, days, periods, times and the school\'s name are sent');
+        await expect(plan.getByRole('status').filter({ hasText: 'Summary written.' })).toBeVisible();
+        // The filters and the key of the figures on screen, as the server's GET gave it; nothing else.
+        expect(summaryRequests).toEqual([{ schoolId: 'e2e-school', week: monday.toISODate(), free: 'both', minGroup: '1', factsKey: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+
+        await suggestions.first().getByRole('button', { name: /^Review and book/ }).click();
+        const dialog = page.getByRole('dialog', { name: 'Add New Event', exact: true });
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('[data-date-time-field="start"] input[name="start"]')).toHaveValue(`${date}T08:40:00`);
+        await expect(dialog.locator('[data-date-time-field="end"] input[name="end"]')).toHaveValue(`${date}T09:40:00`);
+        await dialog.getByRole('button', { name: 'Participants' }).click();
+        await expect(dialog.getByText(tutor, { exact: true })).toBeVisible();
+        await expect(dialog.getByText(john.name, { exact: true })).toBeVisible();
+        await expect(dialog.getByText(jane.name, { exact: true })).toBeVisible();
+        await dialog.getByRole('button', { name: 'Add Event', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+
+        // Saved through the existing form and route. Tuesday still has room, but they already have this week's session.
+        await expect(plan).toContainText('Already have a tutoring session this week (2)');
+        await expect(plan.getByRole('list', { name: 'Suggested sessions' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: `${monday.plus({ days: 1 }).toFormat('cccc d LLL')}, Period 1, 08:40 to 09:40: 2 of 2 students free, 1 eligible tutor available`, exact: true })).toBeVisible();
+        // The finder's data changed, so the old summary went with it.
+        await expect(summary).toHaveCount(0);
+        expect(summaryRequests).toHaveLength(1);
+    });
 });

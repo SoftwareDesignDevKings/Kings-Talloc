@@ -97,6 +97,34 @@
 .bestWhen span { font-weight: 400; color: var(--uui-color-text-tertiary); }
 .bestCount strong { font-weight: 600; color: var(--uui-color-text-primary); }
 
+/* Suggested plan, under the week and best times */
+.plan { display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--uui-color-border-secondary); border-radius: 12px; background: var(--uui-color-bg-primary); }
+.planHeader { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.planHeader > div:first-child { flex: 1 1 320px; min-width: 0; }
+.planHeader h3 { font-size: 1.0625rem; margin-bottom: 2px; }
+.planHeader h3:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.planHeader p { margin: 0; }
+.planGroup { flex: 0 1 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.planGroup > span { flex-basis: 100%; margin: 0; }
+.planSubhead { margin: 0 0 8px; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); }
+.glance { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin: 0; }
+.glance > div { padding: 8px 12px; border-radius: 8px; background: var(--uui-color-bg-secondary); }
+.glance dt { font-size: .75rem; font-weight: 500; color: var(--uui-color-text-tertiary); }
+.glance dd { margin: 2px 0 0; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); }
+.planList { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.planItem { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--uui-color-border-secondary); border-radius: 8px; }
+.planItemText { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; min-width: 0; font-size: .8125rem; color: var(--uui-color-text-primary); }
+.inlineIcon { width: 14px; height: 14px; vertical-align: -2px; }
+.planSummary { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--uui-color-border-secondary); }
+.planStatus, .planError { margin: 0; font-size: .8125rem; color: var(--uui-color-text-secondary); }
+.planStatus:empty, .planError:empty { display: none; }
+.planError { color: var(--uui-color-text-warning-primary, var(--uui-color-text-primary)); font-weight: 500; }
+.summaryPanel { padding: 12px 16px; border: 1px solid var(--uui-color-border-secondary); border-left: 3px solid var(--tks-secondary); border-radius: 8px; background: var(--uui-color-bg-secondary); font-size: .875rem; color: var(--uui-color-text-primary); }
+.summaryPanel h4 { margin: 0 0 8px; font-size: .9375rem; font-weight: 600; }
+.summaryPanel p { margin: 0 0 8px; }
+.summaryPanel ul { margin: 0 0 8px; padding-left: 20px; }
+.summaryPanel .hint, .summaryPanel p:last-child { margin: 0; }
+
 /* Day picker: phones show one day at a time. */
 .dayPicker { display: none; gap: 4px; margin-bottom: 12px; }
 .dayButton { flex: 1; min-height: 40px; padding: 0 4px; border: 1px solid var(--uui-color-border-primary); border-radius: 8px; background: var(--uui-color-bg-primary); font-size: .875rem; font-weight: 500; color: var(--uui-color-text-secondary); }
