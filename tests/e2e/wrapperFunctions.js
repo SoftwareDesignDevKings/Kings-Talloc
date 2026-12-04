@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { emulatorFetch } from './emulatorFetch.js';
 import { expect } from '@playwright/test';
 import { TEST_USERS } from '../../src/lib/security/testUsers';
 
@@ -21,7 +22,7 @@ if (!PROJECT_ID) {
 export async function clearFirestoreEmulator() {
     const host = getEmulatorHost();
 
-    const res = await fetch(
+    const res = await emulatorFetch(
         `http://${host}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`,
         { method: 'DELETE' }
     );
@@ -81,7 +82,7 @@ export async function seedCanvasEnrollmentInEmulator(id, enrollment) {
 
 async function seedDocumentInEmulator(collectionName, id, document) {
     const host = getEmulatorHost();
-    const res = await fetch(
+    const res = await emulatorFetch(
         `http://${host}/v1/projects/${PROJECT_ID}/databases/(default)/documents/${collectionName}/${id}`,
         {
             method: 'PATCH',
@@ -101,6 +102,9 @@ async function seedDocumentInEmulator(collectionName, id, document) {
 }
 
 export async function seedStudentEligibilityInEmulator(email, tutors) { return seedDocumentInEmulator('studentTutorEligibility', email, { eligibleTutorEmails: tutors }); }
+export async function seedSchoolCalendarInEmulator(id, calendar) { return seedDocumentInEmulator('schoolCalendars', id, calendar); }
+export async function seedSchoolInEmulator(id, school) { return seedDocumentInEmulator('schools', id, school); }
+export async function seedStudentTimetableInEmulator(id, timetable) { return seedDocumentInEmulator('studentTimetables', id, timetable); }
 
 // Keep confirmation coverage explicit instead of silently dismissing destructive actions.
 export async function confirmAction(page, message, action) {
