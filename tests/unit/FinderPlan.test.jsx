@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { findFreeTime, finderWeek } from '@/lib/schools/freeTimeFinder';
 import { buildPlan, planFacts, studentsBookedThisWeek } from '@/lib/schools/finderPlan';
 import FreeTimeFinder from '@/components/finder/FreeTimeFinder';
+import useStudyFocus from '@/components/finder/useStudyFocus';
+import { FOCUS_CHOICE_TEXT, FOCUS_SOURCE_TEXT } from '@/components/finder/StudyFocus';
 
 // As in FreeTimeFinder.test.jsx: plain controls, the real finder and plan behind a fake route.
 jest.mock('@untitledui/icons', () => new Proxy({}, { get: () => () => null }));
@@ -80,9 +82,12 @@ const finderResponse = params => {
 const respond = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
 const answer = { headline: 'One session fits both students with timetables.', paragraphs: ['Tutor 1 can take Monday Period 1.'], points: ['Confirm the draft timetable.'] };
 let summaryReply;
+// Kings Track is not set up unless a test says otherwise, so the page shows nothing for it.
+let focusReply;
 const finderFetch = (url, init) => {
     if (url === '/api/schools') return respond({ schools: [school], calendars: [calendar] });
     if (url === '/api/finder/summary') return summaryReply(init);
+    if (url === '/api/finder/study-focus') return focusReply(init);
     return respond(finderResponse(new URLSearchParams(url.split('?')[1])));
 };
 const finderCalls = () => global.fetch.mock.calls.map(([url]) => url).filter(url => url.startsWith('/api/finder?'))
@@ -99,6 +104,7 @@ beforeEach(() => {
     jest.setSystemTime(SUNDAY);
     bookings = [];
     summaryReply = () => respond({ summary: answer, model: 'claude-opus-5-5' });
+    focusReply = () => respond({ configured: false });
     mockAppData.calendarDateRange = { start: new Date('2027-02-01T00:00:00+11:00'), end: new Date('2027-02-07T23:59:59+11:00') };
     global.fetch = jest.fn(async (url, init) => finderFetch(url, init));
 });
@@ -224,7 +230,7 @@ test('"Review and book" waits while the finder reads again, and refuses a period
     const review = () => within(planSection()).getByRole('button', { name: /^Review and book/ });
     // While the finder reads again, the suggestion is pending: pressing it does nothing.
     const pending = deferred();
-    global.fetch.mockImplementation(async (url, init) => (url.includes('minGroup') || url === '/api/finder/summary' || url === '/api/schools' ? finderFetch(url, init) : pending.promise));
+    global.fetch.mockImplementation(async (url, init) => (url.includes('minGroup') || url === '/api/finder/summary' || url === '/api/finder/study-focus' || url === '/api/schools' ? finderFetch(url, init) : pending.promise));
     fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
     fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
     await waitFor(() => expect(review()).toHaveAttribute('aria-busy', 'true'));
@@ -332,4 +338,253 @@ test('leaving the page cancels a summary in flight', async () => {
     const { signal } = summaryCalls()[0][1];
     view.unmount();
     expect(signal.aborted).toBe(true);
+});
+
+describe('study focus from Kings Track', () => {
+    const question = { exam: '12ENC_Cycle6', question: 'Spreadsheets', part: 'A', mark: 1, marksAvailable: 4, outcomes: ['EC-12-04'], link: 'https://gradeo.example.test/q/1' };
+    const topic = (name, scorePct, changes = {}) => ({ topic: name, syllabus: 'Enterprise Computing', scorePct, predictedBand: 2, confidence: 'medium',
+        examCount: 2, partCount: 5, marksAvailable: 18, questions: [], ...changes });
+    const focusAnswer = {
+        configured: true, generatedAt: '2026-12-04T01:02:03.000Z', unmatched: [],
+        students: {
+            'ana@school.test': { lastResultAt: '2026-11-20T03:00:00.000Z', topics: [topic('Data Science', 41.7, { predictedBand: 1, confidence: 'low', questions: [question] }), topic('Networks', 55)] },
+            'ben@school.test': { lastResultAt: null, topics: [topic('Data Science', 50)] },
+        },
+    };
+    const focusCalls = () => global.fetch.mock.calls.filter(([url]) => url === '/api/finder/study-focus');
+    const suggestion = () => within(within(planSection()).getByRole('list', { name: 'Suggested sessions' })).getAllByRole('listitem')[0];
+    const FOCUS_LINE = 'Suggested focus: Data Science (2 of 2), Networks (1 of 2)';
+
+    test('when Kings Track is not set up, nothing is shown and it is not asked again on this visit', async () => {
+        await renderFinder();
+        await waitFor(() => expect(focusCalls()).toHaveLength(1));
+        expect(planSection()).not.toHaveTextContent(/focus|Kings Track/i);
+        fireEvent.change(screen.getByLabelText('Year level'), { target: { value: '12' } });
+        await waitFor(() => expect(screen.getByText(/Comparing/)).toHaveTextContent('Comparing 2 students'));
+        fireEvent.click(within(planSection()).getByRole('button', { name: /^Review and book/ }));
+        await screen.findByRole('dialog', { name: 'Add New Event' });
+        expect(mockEventForm.mock.calls.at(-1)[0].newEvent.description).toBe('');
+        expect(focusCalls()).toHaveLength(1);
+    });
+
+    test('each suggestion shows what its students should study, and their results behind a disclosure', async () => {
+        focusReply = () => respond(focusAnswer);
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent(FOCUS_LINE));
+        // Asked with the finder's filters only: the server works out the students.
+        expect(JSON.parse(focusCalls()[0][1].body)).toEqual({ schoolId: 'partner', week: '2027-02-08', free: 'both', minGroup: '1' });
+        expect(focusCalls()[0][1]).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } });
+        const summary = within(suggestion()).getByText('Show results by student').closest('summary');
+        const details = summary.closest('details');
+        expect(details).not.toHaveAttribute('open');
+        expect(summary).toHaveTextContent('Show results by student, Mon 8 Feb, Period 1 with Una Tutor');
+        const [anaItem, benItem] = [...details.querySelector('ul').children];
+        expect(anaItem).toHaveTextContent('AnaLatest result 20 Nov 2026Data Science · Enterprise Computing · 42% · predicted Band 1 · limited evidence12ENC_Cycle6: Spreadsheets (part A) (opens in a new tab) · 1 of 4 marksNetworks · Enterprise Computing · 55% · predicted Band 2');
+        expect(benItem).toHaveTextContent('BenData Science · Enterprise Computing · 50% · predicted Band 2');
+        const link = within(anaItem).getByRole('link', { name: '12ENC_Cycle6: Spreadsheets (part A) (opens in a new tab)' });
+        expect(link).toHaveAttribute('href', 'https://gradeo.example.test/q/1');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(planSection()).toHaveTextContent(FOCUS_SOURCE_TEXT);
+    });
+
+    test('students with no results, or not in Kings Track, are listed plainly', async () => {
+        focusReply = () => respond({ ...focusAnswer, students: { 'ana@school.test': { lastResultAt: null, topics: [] } }, unmatched: ['ben@school.test'] });
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent('Suggested focus: no results yet'));
+        expect(suggestion()).toHaveTextContent('AnaNo results yet');
+        expect(suggestion()).toHaveTextContent('BenNot found in Kings Track');
+    });
+
+    const CHOICE = FOCUS_CHOICE_TEXT;
+    const choice = () => within(suggestion()).queryByRole('checkbox', { name: CHOICE });
+    const book = async () => {
+        fireEvent.click(within(planSection()).getByRole('button', { name: /^Review and book/ }));
+        await screen.findByRole('dialog', { name: 'Add New Event' });
+        return mockEventForm.mock.calls.at(-1)[0];
+    };
+
+    test('nothing goes into the booking unless staff tick for it', async () => {
+        focusReply = () => respond(focusAnswer);
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent(FOCUS_LINE));
+        expect(choice()).not.toBeChecked();
+        expect((await book()).newEvent.description).toBe('');
+    });
+
+    test('ticked, "Review and book" fills the description with the shared topics only, editable in the usual form', async () => {
+        focusReply = () => respond(focusAnswer);
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent(FOCUS_LINE));
+        fireEvent.click(choice());
+        expect(choice()).toBeChecked();
+        const props = await book();
+        // Networks is only Ana's, so naming it would say she is weak at it.
+        expect(props.newEvent).toEqual(expect.objectContaining({ title: 'Tutoring: Partner High', description: 'Suggested focus: Data Science.', ...mondayP1 }));
+        expect(props.newEvent.description).not.toMatch(/\d|%|Ana|Ben|https|Spreadsheets|Networks/);
+        // The form's own state: staff can change it before saving.
+        act(() => props.setNewEvent(previous => ({ ...previous, description: 'Revise networks' })));
+        expect(mockEventForm.mock.calls.at(-1)[0].newEvent.description).toBe('Revise networks');
+    });
+
+    test('in a group where only one student has results, the tick is not offered, so that student is not singled out', async () => {
+        focusReply = () => respond({ ...focusAnswer, students: { ...focusAnswer.students, 'ben@school.test': { lastResultAt: null, topics: [] } } });
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent('Suggested focus: Data Science (1 of 1), Networks (1 of 1)'));
+        expect(choice()).not.toBeInTheDocument();
+        expect((await book()).newEvent.description).toBe('');
+    });
+
+    test('with no topic two students share, the tick is not offered', async () => {
+        focusReply = () => respond({ ...focusAnswer, students: { ...focusAnswer.students, 'ben@school.test': { lastResultAt: null, topics: [topic('Ethics', 20)] } } });
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent('Suggested focus: Ethics (1 of 2), Data Science (1 of 2), Networks (1 of 2)'));
+        expect(choice()).not.toBeInTheDocument();
+        expect((await book()).newEvent.description).toBe('');
+    });
+
+    test('the tick is cleared when the filters or the plan change', async () => {
+        focusReply = () => respond(focusAnswer);
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent(FOCUS_LINE));
+        fireEvent.click(choice());
+        // Year 12 gives the same suggestion (same id), but under new filters.
+        fireEvent.change(screen.getByLabelText('Year level'), { target: { value: '12' } });
+        await waitFor(() => expect(screen.getByText(/Comparing/)).toHaveTextContent('Comparing 2 students'));
+        await waitFor(() => expect(choice()).toBeInTheDocument());
+        expect(choice()).not.toBeChecked();
+        // And after the finder reads again (the form closing).
+        fireEvent.click(choice());
+        const props = await book();
+        expect(props.newEvent.description).toBe('Suggested focus: Data Science.');
+        act(() => props.setShowModal(false));
+        await waitFor(() => expect(mockEventForm).toHaveBeenCalled());
+        await waitFor(() => expect(focusCalls()).toHaveLength(3));
+        await waitFor(() => expect(choice()).toBeInTheDocument());
+        expect(choice()).not.toBeChecked();
+    });
+
+    test('a student Kings Track was not asked about is left out, not called "not found"', async () => {
+        focusReply = () => respond({ ...focusAnswer, students: { 'ana@school.test': focusAnswer.students['ana@school.test'] }, unmatched: [] });
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent('Suggested focus: Data Science (1 of 1), Networks (1 of 1)'));
+        expect(suggestion()).not.toHaveTextContent('Not found in Kings Track');
+        expect([...within(suggestion()).getByText('Show results by student').closest('details').querySelector('ul').children]).toHaveLength(1);
+    });
+
+    test('a rate-limited answer shows the route\'s own message', async () => {
+        focusReply = () => respond({ code: 'rateLimited', message: 'Too many study focus requests this hour. Try again later.' }, 429);
+        await renderFinder();
+        expect(await within(planSection()).findByText('Too many study focus requests this hour. Try again later.')).toHaveAttribute('role', 'status');
+        expect(within(planSection()).queryByText('Study focus is unavailable right now.')).not.toBeInTheDocument();
+    });
+
+    test('an answer is never shown, even for one paint, beside newer data', async () => {
+        focusReply = () => respond(focusAnswer);
+        const seen = [];
+        const Probe = ({ resetKey }) => {
+            const focus = useStudyFocus({ filters: { schoolId: 'partner' }, resetKey, enabled: true });
+            seen.push([resetKey, focus.state]);
+            return null;
+        };
+        const view = render(<Probe resetKey="first" />);
+        await waitFor(() => expect(seen.at(-1)).toEqual(['first', 'done']));
+        focusReply = () => new Promise(() => {});
+        view.rerender(<Probe resetKey="second" />);
+        await waitFor(() => expect(seen.at(-1)).toEqual(['second', 'loading']));
+        expect(seen.filter(([key, state]) => key === 'second' && state === 'done')).toEqual([]);
+    });
+
+    test('while the first check is pending nothing is shown, so a site without Kings Track never says Loading, and booking works', async () => {
+        const pending = deferred();
+        focusReply = () => pending.promise;
+        await renderFinder();
+        await waitFor(() => expect(focusCalls()).toHaveLength(1));
+        expect(within(planSection()).queryByText('Loading study focus…')).not.toBeInTheDocument();
+        fireEvent.click(within(planSection()).getByRole('button', { name: /^Review and book/ }));
+        await screen.findByRole('dialog', { name: 'Add New Event' });
+        expect(mockEventForm.mock.calls.at(-1)[0].newEvent.description).toBe('');
+    });
+
+    test('a failure is one line with a retry, and booking still works', async () => {
+        focusReply = () => respond({ code: 'unavailable', message: 'Study focus is unavailable right now.' }, 502);
+        await renderFinder();
+        expect(await within(planSection()).findByText('Study focus is unavailable right now.')).toHaveAttribute('aria-live', 'polite');
+        expect(suggestion()).not.toHaveTextContent('Suggested focus');
+        fireEvent.click(within(planSection()).getByRole('button', { name: /^Review and book/ }));
+        await screen.findByRole('dialog', { name: 'Add New Event' });
+        expect(mockEventForm.mock.calls.at(-1)[0].newEvent.description).toBe('');
+        // The finder reads again after the form closes, and so does the study focus: still failing.
+        act(() => mockEventForm.mock.calls.at(-1)[0].setShowModal(false));
+        await waitFor(() => expect(focusCalls()).toHaveLength(2));
+        expect(await within(planSection()).findByText('Study focus is unavailable right now.')).toBeInTheDocument();
+
+        focusReply = () => respond(focusAnswer);
+        // Its accessible name starts with what it shows.
+        fireEvent.click(within(planSection()).getByRole('button', { name: /^Try again/ }));
+        await waitFor(() => expect(suggestion()).toHaveTextContent(FOCUS_LINE));
+        expect(within(planSection()).queryByText('Study focus is unavailable right now.')).not.toBeInTheDocument();
+    });
+
+    test('a network failure reads the same', async () => {
+        focusReply = () => Promise.reject(new TypeError('Failed to fetch'));
+        await renderFinder();
+        expect(await within(planSection()).findByText('Study focus is unavailable right now.')).toBeInTheDocument();
+    });
+
+    test('an answer still on its way when the filters change is cancelled and never shown', async () => {
+        const pending = deferred();
+        focusReply = () => pending.promise;
+        await renderFinder();
+        await waitFor(() => expect(focusCalls()).toHaveLength(1));
+        const { signal } = focusCalls()[0][1];
+        focusReply = () => respond({ ...focusAnswer, students: { 'ana@school.test': { lastResultAt: null, topics: [topic('Ethics', 20)] } } });
+        fireEvent.change(screen.getByLabelText('Year level'), { target: { value: '12' } });
+        await waitFor(() => expect(suggestion()).toHaveTextContent('Suggested focus: Ethics (1 of 1)'));
+        expect(signal.aborted).toBe(true);
+        expect(JSON.parse(focusCalls()[1][1].body)).toMatchObject({ year: '12' });
+        // The old answer arrives late anyway; it is dropped.
+        pending.resolve(respond(focusAnswer));
+        await act(async () => { await pending.promise; });
+        expect(suggestion()).toHaveTextContent('Suggested focus: Ethics (1 of 1)');
+        expect(suggestion()).not.toHaveTextContent('Networks');
+    });
+
+    test('it is cleared when the plan or the finder\'s data changes, and asked for again', async () => {
+        focusReply = () => respond(focusAnswer);
+        await renderFinder();
+        await waitFor(() => expect(suggestion()).toHaveTextContent(FOCUS_LINE));
+        const pending = deferred();
+        global.fetch.mockImplementation(async (url, init) => (url.includes('minGroup=2') ? pending.promise : finderFetch(url, init)));
+        fireEvent.click(within(planSection()).getByLabelText('2 students'));
+        expect(planSection()).toHaveTextContent('Updating the suggestions…');
+        expect(planSection()).not.toHaveTextContent('Suggested focus');
+        pending.resolve(finderFetch(global.fetch.mock.calls.filter(([url]) => url.includes('minGroup=2')).at(-1)[0]));
+        await waitFor(() => expect(suggestion()).toHaveTextContent(FOCUS_LINE));
+        global.fetch.mockImplementation(async (url, init) => finderFetch(url, init));
+        expect(JSON.parse(focusCalls().at(-1)[1].body)).toMatchObject({ minGroup: '2' });
+        // After the form closes the finder reads again, and the focus is asked for the new data.
+        const before = focusCalls().length;
+        fireEvent.click(within(planSection()).getByRole('button', { name: /^Review and book/ }));
+        await screen.findByRole('dialog', { name: 'Add New Event' });
+        act(() => mockEventForm.mock.calls.at(-1)[0].setShowModal(false));
+        await waitFor(() => expect(focusCalls().length).toBe(before + 1));
+    });
+
+    test('nothing is asked when no session is suggested', async () => {
+        await renderFinder();
+        global.fetch.mockClear();
+        fireEvent.click(within(planSection()).getByLabelText('3 students'));
+        await waitFor(() => expect(planSection()).toHaveTextContent('No period fits a group of 3 or more'));
+        expect(focusCalls()).toHaveLength(0);
+    });
+
+    test('leaving the page cancels a request in flight', async () => {
+        focusReply = () => new Promise(() => {});
+        const view = await renderFinder();
+        await waitFor(() => expect(focusCalls()).toHaveLength(1));
+        const { signal } = focusCalls()[0][1];
+        view.unmount();
+        expect(signal.aborted).toBe(true);
+    });
 });

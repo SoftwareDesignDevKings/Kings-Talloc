@@ -19,13 +19,14 @@ const FinderBooking = ({ request, onClose }) => {
     const { watchCalendarData, calendarDateRange, setCalendarDateRange } = useAppData();
     const flow = useModalActionStrategy(CalendarFlow.CREATE_SHIFT);
     const [draft, setDraft] = useState(() => {
-        const { slot, students, tutor, tutors, tutorIntervals, title } = request;
+        const { slot, students, tutor, tutors, tutorIntervals, title, description } = request;
         const start = new Date(slot.start);
         const end = new Date(slot.end);
         // The calendar's prefill turns the chosen tutor into a staff option with its location.
         const prefilledStaff = tutor ? buildPrefilledStaffFromTutorFilter([{ value: tutor.email, label: tutor.name }], tutors,
             tutorIntervals.map(item => ({ ...item, tutor: tutor.email })), start, end, 'work') : [];
-        return { ...flow.createDraft({ start, end, userEmail: session.user.email, prefilledStaff }), title,
+        // The description, like the title, is the form's own field: staff can change it before saving.
+        return { ...flow.createDraft({ start, end, userEmail: session.user.email, prefilledStaff }), title, ...(description && { description }),
             students: students.map(student => ({ value: student.email, label: student.name })) };
     });
 

@@ -6,6 +6,7 @@ import { Button } from '@/components/untitled/button';
 import { RadioButton, RadioGroup } from '@/components/untitled/radio-buttons';
 import { PLAN_LIMITS, UNPLACED_REASONS } from '@/lib/schools/finderPlan';
 import { UNPLACED_TEXT, count, shortDate, sydneyTime } from './finderFormat';
+import { SessionFocus, StudyFocusStatus } from './StudyFocus';
 import shared from '@/styles/schoolsAdmin.module.css';
 import styles from '@/styles/finder.module.css';
 
@@ -112,9 +113,11 @@ const Glance = ({ facts, classLabel }) => {
  * students, the figures behind them, who is left out and why, and an optional
  * summary. "Review and book" opens the usual event form; nothing is booked here.
  * `plan` is null while a new smallest group is loading; `loading` is true while the
- * finder reads again; `notice` is a short message about the last booking attempt.
+ * finder reads again; `notice` is a short message about the last booking attempt;
+ * `studyFocus` is what the students should study, from Kings Track (useStudyFocus);
+ * `focusChoice` ({ isChosen, choose }) is which suggestions add it to their booking.
  */
-const FinderPlan = forwardRef(({ plan, facts, factsKey, classLabel, minGroup, onMinGroup, onBook, loading, notice, filters, resetKey, onStale }, headingRef) => {
+const FinderPlan = forwardRef(({ plan, facts, factsKey, classLabel, minGroup, onMinGroup, onBook, loading, notice, filters, resetKey, onStale, studyFocus, focusChoice }, headingRef) => {
     const groups = plan ? UNPLACED_REASONS.map(reason => [reason, plan.unplaced.filter(item => item.reason === reason)]).filter(([, people]) => people.length) : [];
     return (
         <section className={styles.plan} aria-labelledby="planHeading" aria-busy={!plan}>
@@ -147,6 +150,8 @@ const FinderPlan = forwardRef(({ plan, facts, factsKey, classLabel, minGroup, on
                                             {` ${warning.student.name} has a pending request ${sydneyTime(warning.start)}–${sydneyTime(warning.end)}. Booking this time declines it.`}
                                         </span>
                                     ))}
+                                    {studyFocus?.state === 'done' && <SessionFocus proposal={item} focus={studyFocus} when={`${when(item)} with ${item.tutor.name}`}
+                                        chosen={Boolean(focusChoice?.isChosen(item.id))} onChoose={on => focusChoice?.choose(item.id, on)} />}
                                 </div>
                                 {/* While the finder reads again the suggestion may be out of date: pending, so focus stays put. */}
                                 <Button color="primary" size="sm" iconLeading={CalendarPlus01} isLoading={loading} showTextWhileLoading onPress={() => onBook(item)}
@@ -156,6 +161,7 @@ const FinderPlan = forwardRef(({ plan, facts, factsKey, classLabel, minGroup, on
                     </ol> : <p className={shared.hint}>
                         {minGroup > 1 ? `No period fits a group of ${minGroup} or more with an eligible tutor. Try a smaller group.` : 'No sessions to suggest this week.'}
                     </p>}
+                    {studyFocus && <StudyFocusStatus focus={studyFocus} />}
                     {plan.truncated && <p className={shared.hint}>{`Showing the first ${PLAN_LIMITS.proposals}.`}</p>}
                 </div>
 
