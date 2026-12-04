@@ -19,7 +19,8 @@ concurrency:
 jobs:
     # Fast checks run alongside the browser suites instead of before them.
     test-lint-firebase:
-        runs-on: ubuntu-latest
+        # Pinned: Playwright 1.59 has no Chromium build for the ubuntu-latest (26.04) image.
+        runs-on: ubuntu-24.04
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
@@ -191,20 +192,10 @@ jobs:
               with:
                   node-version: '22'
 
-            - name: Select compatible or migrated scheduling rules
-              id: rules-stage
-              run: node scripts/selectFirestoreRules.cjs
-              env:
-                  SCHEDULING_CLIENT_MIGRATION_ACK: ${{ vars.SCHEDULING_CLIENT_MIGRATION_ACK }}
-
-            # Exact app checks apply to both stages. Tightening calendar writes
-            # additionally requires the release owner's migration acknowledgement.
             - name: Wait for the tested app in production
               run: node scripts/waitForSchedulingRelease.cjs
               env:
                   EXPECTED_COMMIT: ${{ github.sha }}
-                  FIRESTORE_RULES_STAGE: ${{ steps.rules-stage.outputs.stage }}
-                  SCHEDULING_CLIENT_MIGRATION_ACK: ${{ vars.SCHEDULING_CLIENT_MIGRATION_ACK }}
 
             - name: Recheck that main has not advanced
               shell: bash
@@ -229,4 +220,3 @@ jobs:
               run: node scripts/deployFirestoreRules.cjs
               env:
                   FIREBASE_RULES_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-                  FIRESTORE_RULES_STAGE: ${{ steps.rules-stage.outputs.stage }}

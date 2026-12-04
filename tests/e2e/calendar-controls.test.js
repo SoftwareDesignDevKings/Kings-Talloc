@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { DateTime } from 'luxon';
 import { seedShiftInEmulator, seedStudentRequestInEmulator, seedUserInEmulator } from './wrapperFunctions';
 
@@ -14,7 +15,7 @@ const base = () => {
     return `http://${host}/v1/projects/${project}/databases/(default)/documents`;
 };
 const patchHelp = async fields => {
-    const response = await fetch(`${base()}/users/student@kings.edu.au?updateMask.fieldPaths=hasSeenCalendarHelp`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+    const response = await emulatorFetch(`${base()}/users/student@kings.edu.au?updateMask.fieldPaths=hasSeenCalendarHelp`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
     if (!response.ok) throw new Error('Cannot prepare/restore local calendar help preference.');
 };
 let originalHelp;
@@ -41,7 +42,7 @@ const event = (page, title) => page.locator('.rbc-calendar .rbc-event').filter({
         await seedShiftInEmulator('ui-calendar-controls-coaching', makeShift('Calendar controls coaching', 'coaching'));
         await seedStudentRequestInEmulator('ui-calendar-controls-denied', { ...makeShift('Calendar controls denied', 'tutoring'), approvalStatus: 'denied', createdByStudent: true, isStudentRequest: true });
         if (info.project.name === 'student-tests') {
-            const response = await fetch(`${base()}/users/student@kings.edu.au`);
+            const response = await emulatorFetch(`${base()}/users/student@kings.edu.au`);
             if (!response.ok) throw new Error('Cannot snapshot local student help preference.');
             originalHelp = (await response.json()).fields.hasSeenCalendarHelp;
             await patchHelp({ hasSeenCalendarHelp: { booleanValue: true } });
@@ -50,7 +51,7 @@ const event = (page, title) => page.locator('.rbc-calendar .rbc-event').filter({
     });
     test.afterEach(async ({}, info) => {
         for (const path of ['shifts/ui-calendar-controls-tutoring', 'shifts/ui-calendar-controls-coaching', 'studentEventRequests/ui-calendar-controls-denied', 'users/ui-calendar-controls-choice@example.edu']) {
-            const response = await fetch(`${base()}/${path}`, { method: 'DELETE' });
+            const response = await emulatorFetch(`${base()}/${path}`, { method: 'DELETE' });
             if (!response.ok) throw new Error(`Cannot remove owned calendar fixture ${path}`);
         }
         if (info.project.name === 'student-tests' && helpPrepared) {
@@ -77,7 +78,14 @@ test.describe(`Calendar controls ${tags}`, () => {
             await page.setViewportSize({ width, height: 740 });
             await expect(toolbar(page).getByRole('button', { name: 'Month', exact: true })).toHaveCount(0);
             await expect(toolbar(page).getByRole('button', { name: 'Day', exact: true })).toHaveClass(/rbc-active/);
-            for (const label of ['Today', 'Back', 'Next', 'Day', 'Week']) await expect(toolbar(page).getByRole('button', { name: label, exact: true })).toBeInViewport({ ratio: 1 });
+            await expect(toolbar(page).getByRole('button', { name: 'Week', exact: true })).toHaveCount(0);
+            for (const label of ['Today', 'Back', 'Next', 'Day', '3 Days', 'List', 'Filters']) await expect(toolbar(page).getByRole('button', { name: label, exact: true })).toBeInViewport({ ratio: 1 });
+            await toolbar(page).getByRole('button', { name: '3 Days', exact: true }).click();
+            await expect(page.locator('.rbc-time-view .rbc-day-slot')).toHaveCount(3);
+            await toolbar(page).getByRole('button', { name: 'List', exact: true }).click();
+            await expect(page.locator('.rbc-agenda-view')).toBeVisible();
+            await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+            await toolbar(page).getByRole('button', { name: 'Day', exact: true }).click();
         }
         expect(errors).toEqual([]);
     });
@@ -179,9 +187,14 @@ test('searchable tutor dropdown keeps keyboard selection, removal and event filt
         }).toBeLessThanOrEqual(1);
         await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0);
     }
-    // The existing mobile Calendar hides Filters; dialog dropdowns are tested separately at 320px.
+    // Phones keep Filters in a sheet opened from the toolbar.
     for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 740 });
         await expect(trigger).not.toBeVisible();
+        await toolbar(page).getByRole('button', { name: 'Filters', exact: true }).click();
+        const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
+        await expect(sheet.getByRole('button', { name: 'Select tutors', exact: true })).toBeInViewport();
+        await sheet.getByRole('button', { name: 'Close filters', exact: true }).click();
+        await expect(sheet).toHaveCount(0);
     }
 });

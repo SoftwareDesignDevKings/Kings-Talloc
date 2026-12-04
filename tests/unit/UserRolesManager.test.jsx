@@ -27,12 +27,15 @@ jest.mock('@/components/untitled/modal', () => ({ Dialog: () => null, Modal: () 
 
 const tableUser = { id: 'table@example.edu', email: 'table@example.edu', name: 'Table Check', role: 'teacher', userRoles: [] };
 const usersResponse = users => ({ ok: true, json: async () => ({ users }) });
+// The school list loads alongside users; these checks are about the user list.
+const withSchools = loadUsers => jest.fn((url, ...rest) => url === '/api/schools'
+    ? Promise.resolve({ ok: true, json: async () => ({ schools: [] }) }) : loadUsers(url, ...rest));
 
 afterEach(() => { jest.restoreAllMocks(); jest.clearAllMocks(); });
 
 test('shows loading until the user list loads, then distinguishes an empty user list', async () => {
     let resolveUsers;
-    global.fetch = jest.fn(() => new Promise(resolve => { resolveUsers = resolve; }));
+    global.fetch = withSchools(() => new Promise(resolve => { resolveUsers = resolve; }));
     render(<UserRolesManager />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading users…');
     expect(screen.queryByText('No users yet')).not.toBeInTheDocument();
@@ -47,7 +50,7 @@ test('shows loading until the user list loads, then distinguishes an empty user 
 test('load failure shows a retry action and recovery loads users without reloading coverage', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     let attempts = 0;
-    global.fetch = jest.fn(async () => ++attempts === 1
+    global.fetch = withSchools(async () => ++attempts === 1
         ? { ok: false, json: async () => ({ message: 'Fixture unavailable' }) }
         : usersResponse([tableUser]));
     render(<UserRolesManager />);

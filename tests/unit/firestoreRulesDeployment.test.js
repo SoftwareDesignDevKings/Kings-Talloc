@@ -71,23 +71,3 @@ test('unexpected server resource names cannot redirect credentials to another pr
     await expect(deploy(api)).rejects.toThrow('Unexpected Firebase Rules resource');
     expect(api).toHaveBeenCalledTimes(1);
 });
-
-
-test('compatibility publication only adds to the exact approved legacy source', async () => {
-    const api = fakeApi({ oldSource: 'approved legacy rules' });
-    await expect(deployFirestoreRules({ token: 'test-token', source,
-        allowedPreviousSources: ['approved legacy rules'], fetchImpl: api })).resolves.toMatchObject({ changed: true });
-});
-test.each(['already strict rules', 'an emergency production hotfix'])('compatibility stage refuses to replace %s', async oldSource => {
-    const api = fakeApi({ oldSource });
-    await expect(deployFirestoreRules({ token: 'test-token', source,
-        allowedPreviousSources: ['approved legacy rules'], fetchImpl: api })).rejects.toThrow('Strict or modified production rules were not changed');
-    expect(api.mock.calls).toHaveLength(2);
-    expect(api.mock.calls.every(([, options]) => options.method === 'GET')).toBe(true);
-});
-test('an already published compatibility source is verified without rewriting rules', async () => {
-    const api = fakeApi({ unchanged: true });
-    await expect(deployFirestoreRules({ token: 'test-token', source,
-        allowedPreviousSources: ['approved legacy rules'], fetchImpl: api })).resolves.toMatchObject({ changed: false });
-    expect(api.mock.calls.every(([, options]) => options.method === 'GET')).toBe(true);
-});
