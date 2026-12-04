@@ -189,7 +189,7 @@ const FreeTimeFinder = () => {
     return (
         <div className={shared.container}>
             <header className={shared.header}>
-                <h2>Free Time Finder</h2>
+                <h2>Session Planner</h2>
             </header>
 
             <TableCard.Root className={styles.card}>
