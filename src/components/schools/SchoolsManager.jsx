@@ -141,7 +141,7 @@ const SchoolsManager = () => {
                                 <Cell label="Term calendar">{calendar ? calendar.name : '—'}</Cell>
                                 <Cell label="Students">{school.studentCount ?? 0}</Cell>
                                 <Cell label="Setup">
-                                    {issues.length ? <Badge color="warning" size="sm">{count(issues.length, 'to do', 'to do')}</Badge> : <Badge color="success" size="sm">Ready</Badge>}
+                                    {issues.length ? <Badge color="warning" size="sm">To do</Badge> : <Badge color="success" size="sm">Ready</Badge>}
                                     {issues.length > 0 && <small className={styles.cellDetail}>{issues.join(' · ')}</small>}
                                 </Cell>
                                 <Cell label="Actions"><div className={styles.rowActions}>
