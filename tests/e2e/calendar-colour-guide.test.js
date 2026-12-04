@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { toFirestoreValue } from './wrapperFunctions';
 
 test.use({ timezoneId: 'Australia/Sydney' });
@@ -24,7 +25,7 @@ const block = (page, key) => page.locator('.rbc-calendar .rbc-event').filter({ h
 let originalHelp;
 let restoreHelp = false;
 const patchHelp = async value => {
-    const response = await fetch(`${root()}/users/${viewers[6]}?updateMask.fieldPaths=hasSeenCalendarHelp`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: value ? { hasSeenCalendarHelp: value } : {} }) });
+    const response = await emulatorFetch(`${root()}/users/${viewers[6]}?updateMask.fieldPaths=hasSeenCalendarHelp`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: value ? { hasSeenCalendarHelp: value } : {} }) });
     expect(response.ok).toBe(true);
 };
 test.beforeEach(async ({}, info) => {
@@ -36,9 +37,9 @@ test.beforeEach(async ({}, info) => {
             workType: 'tutoring', workStatus: 'notCompleted', minStudents: 0, recurring: null, ...overrides };
         return { update: { name: `${prefix}/shifts/ui-colour-guide-${key}`, fields: Object.fromEntries(Object.entries(data).map(([field, value]) => [field, toFirestoreValue(value)])) } };
     });
-    const response = await fetch(`${base}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); expect(response.ok).toBe(true);
+    const response = await emulatorFetch(`${base}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); expect(response.ok).toBe(true);
     if (info.project.name === 'student-tests') {
-        const response = await fetch(`${base}/users/${viewers[6]}`); expect(response.ok).toBe(true);
+        const response = await emulatorFetch(`${base}/users/${viewers[6]}`); expect(response.ok).toBe(true);
         originalHelp = (await response.json()).fields.hasSeenCalendarHelp;
         restoreHelp = true;
         await patchHelp({ booleanValue: true });
@@ -47,7 +48,7 @@ test.beforeEach(async ({}, info) => {
 test.afterEach(async () => {
     const base = root(); const prefix = new URL(base).pathname.replace('/v1/', '');
     try {
-        const response = await fetch(`${base}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: cases.map(([key]) => ({ delete: `${prefix}/shifts/ui-colour-guide-${key}` })) }) }); expect(response.ok).toBe(true);
+        const response = await emulatorFetch(`${base}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: cases.map(([key]) => ({ delete: `${prefix}/shifts/ui-colour-guide-${key}` })) }) }); expect(response.ok).toBe(true);
     } finally { if (restoreHelp) await patchHelp(originalHelp); }
 });
 

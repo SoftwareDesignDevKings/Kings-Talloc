@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 
 const menus = {
-    'admin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Canvas Admin'],
-    'tutorAdmin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Canvas Admin'],
-    'teacher-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Canvas Classes'],
+    'admin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Timetables', 'Session Planner', 'Canvas Admin', 'Schools & Terms'],
+    'tutorAdmin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Timetables', 'Session Planner', 'Canvas Admin', 'Schools & Terms'],
+    'teacher-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Canvas Classes', 'Timetables', 'Session Planner'],
     'tutor-tests': ['Dashboard', 'Calendar', 'Tutor Hours'],
     'coach-tests': ['Dashboard', 'Calendar', 'Tutor Hours'],
     'coachTutor-tests': ['Dashboard', 'Calendar', 'Tutor Hours'],
@@ -11,9 +12,11 @@ const menus = {
 };
 const routes = {
     Dashboard: '/dashboard', Calendar: '/calendar', 'Tutor Hours': '/tutorHours',
-    'Manage Users': '/userRoles', 'Canvas Classes': '/classes', 'Canvas Admin': '/admin/canvas',
+    'Manage Users': '/userRoles', 'Canvas Classes': '/classes', 'Canvas Admin': '/admin/canvas', 'Schools & Terms': '/admin/schools', Timetables: '/timetables', 'Session Planner': '/finder',
 };
 const sidebar = page => page.locator('[style*="--sidebar-w"]');
+const tabBar = page => page.getByRole('navigation', { name: 'Main', exact: true });
+const MANAGEMENT = ['Manage Users', 'Canvas Classes', 'Timetables', 'Session Planner', 'Canvas Admin', 'Schools & Terms'];
 const readyDashboard = async page => {
     await expect(sidebar(page)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Events for Today', exact: true })).toBeVisible();
@@ -43,12 +46,12 @@ const settleWidth = async (page, width) => {
 test.describe('Sidebar @teacherAdmin @tutorAdmin @teacherOnly @tutorOnly @coachOnly @coachTutor @studentOnly', () => {
     test.beforeAll(async ({}, testInfo) => {
         if (testInfo.project.name !== 'student-tests') return;
-        const response = await fetch(studentDocument());
+        const response = await emulatorFetch(studentDocument());
         if (!response.ok) throw new Error('Cannot read student demo onboarding baseline.');
         const { fields } = await response.json();
         onboarding = Object.fromEntries(['hasSeenWelcome', 'hasSeenCalendarHelp'].filter(key => key in fields).map(key => [key, fields[key]]));
         // Onboarding modals are outside this batch. Restore these exact preferences below.
-        const seeded = await fetch(studentDocument() + onboardingMask, {
+        const seeded = await emulatorFetch(studentDocument() + onboardingMask, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ fields: { hasSeenWelcome: { booleanValue: true }, hasSeenCalendarHelp: { booleanValue: true } } }),
         });
@@ -56,7 +59,7 @@ test.describe('Sidebar @teacherAdmin @tutorAdmin @teacherOnly @tutorOnly @coachO
     });
     test.afterAll(async ({}, testInfo) => {
         if (testInfo.project.name !== 'student-tests' || !onboarding) return;
-        const restored = await fetch(studentDocument() + onboardingMask, {
+        const restored = await emulatorFetch(studentDocument() + onboardingMask, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: onboarding }),
         });
         if (!restored.ok) throw new Error('Cannot restore student demo onboarding preferences.');
@@ -94,11 +97,9 @@ test.describe('Sidebar @teacherAdmin @tutorAdmin @teacherOnly @tutorOnly @coachO
         await readyDashboard(page);
         const menu = sidebar(page);
         await expect(menu.getByRole('button', { name: 'Collapse sidebar', exact: true })).toBeVisible();
-        for (const width of [1280, 846, 390, 320]) {
+        await expect(tabBar(page)).toBeHidden();
+        for (const width of [1280, 846]) {
             await page.setViewportSize({ width, height: 740 });
-            if (width < 768) {
-                await expect(menu.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();
-            }
             if (await menu.getByRole('button', { name: 'Collapse sidebar', exact: true }).count()) {
                 await menu.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
             }
@@ -116,6 +117,25 @@ test.describe('Sidebar @teacherAdmin @tutorAdmin @teacherOnly @tutorOnly @coachO
             await settleWidth(page, 256);
             await expect(menu.getByRole('link')).toHaveText(menus[testInfo.project.name]);
             await expect(logout).toBeInViewport({ ratio: 1 });
+        }
+
+        // Phones: the sidebar gives way to a tab bar, with management pages and Logout under More.
+        const expected = menus[testInfo.project.name];
+        for (const width of [390, 320]) {
+            await page.setViewportSize({ width, height: 740 });
+            await expect(menu).toBeHidden();
+            const tabs = expected.filter(label => !MANAGEMENT.includes(label)).map(label => (label === 'Tutor Hours' ? 'Hours' : label));
+            await expect(tabBar(page).getByRole('link')).toHaveText(tabs);
+            for (const tab of await tabBar(page).getByRole('link').all()) await expect(tab).toBeInViewport({ ratio: 1 });
+            await tabBar(page).getByRole('button', { name: 'More', exact: true }).click();
+            const more = page.getByRole('dialog', { name: 'More', exact: true });
+            await expect(more.getByRole('link')).toHaveText(expected.filter(label => MANAGEMENT.includes(label)));
+            const logout = more.getByRole('button', { name: 'Logout', exact: true });
+            await logout.focus();
+            await expect(logout).toBeInViewport({ ratio: 1 });
+            await more.getByRole('button', { name: 'Close menu', exact: true }).click();
+            await expect(more).toHaveCount(0);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         }
     });
 

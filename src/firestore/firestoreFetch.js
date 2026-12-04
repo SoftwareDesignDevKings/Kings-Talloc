@@ -1,5 +1,8 @@
 import { db } from '@/firestore/firestoreClient';
-import { collection, doc, getDoc, getDocs, query, where, onSnapshot, Timestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, Timestamp } from 'firebase/firestore';
+import { DateTime } from 'luxon';
+import { SYDNEY_ZONE } from '@/lib/scheduling/eventRules';
+import { recordSnapshotReads } from '@/lib/telemetry/clientReads';
 import { CalendarEntityType } from '@lib/patterns/calendarStrategy';
 
 // ---------------------------------------------------------------------------
@@ -10,14 +13,17 @@ const STATIC_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const staticCache = new Map(); 
 // key → { data, fetchedAt }
 
-const getCachedOrFetch = async (key, fetchFn) => {
+// Callers share one in-flight read, so concurrent cold loads (e.g. the app data and
+// the teacher dashboard) don't each read the collection. Failed reads are not kept.
+const getCachedOrFetch = (key, fetchFn) => {
     const entry = staticCache.get(key);
     if (entry && Date.now() - entry.fetchedAt < STATIC_CACHE_TTL_MS) {
-        return entry.data;
+        return entry.promise;
     }
-    const data = await fetchFn();
-    staticCache.set(key, { data, fetchedAt: Date.now() });
-    return data;
+    const promise = fetchFn();
+    staticCache.set(key, { promise, fetchedAt: Date.now() });
+    promise.catch(() => { if (staticCache.get(key)?.promise === promise) staticCache.delete(key); });
+    return promise;
 };
 
 const deserializeShift = (doc) => {
@@ -57,7 +63,7 @@ export const firestoreFetchOneOffShifts = (setOneOffShifts, calendarDateRange, s
     );
 
     return onSnapshot(q,
-        (snapshot) => setOneOffShifts(snapshot.docs.map(deserializeShift)),
+        (snapshot) => { recordSnapshotReads('shifts:one-off', snapshot); setOneOffShifts(snapshot.docs.map(deserializeShift)); },
         (error) => { console.error('Firestore Shifts (one-off) Error:', error); setOneOffShifts([]); }
     );
 };
@@ -76,7 +82,9 @@ export const firestoreFetchRecurringShifts = (setRecurringBaseShifts, strategyFb
         return () => {};
     }
 
-    const now = Timestamp.now();
+    // Start of today rather than now: the query stays identical all day, so a
+    // re-subscription can resume from the local cache instead of re-reading.
+    const now = Timestamp.fromDate(DateTime.now().setZone(SYDNEY_ZONE).startOf('day').toJSDate());
     const accessFilters = buildAccessFilters(strategyFbFilters);
 
     // Open-ended recurring shifts (no until date)
@@ -102,13 +110,13 @@ export const firestoreFetchRecurringShifts = (setRecurringBaseShifts, strategyFb
 
     const unsubOpenEnded = onSnapshot(
         openEndedQuery,
-        (snapshot) => { openEndedShifts = snapshot.docs.map(deserializeShift); merge(); },
+        (snapshot) => { recordSnapshotReads('shifts:recurring-open', snapshot); openEndedShifts = snapshot.docs.map(deserializeShift); merge(); },
         (error) => console.error('Firestore Recurring Shifts (open-ended) Error:', error)
     );
 
     const unsubActive = onSnapshot(
         activeQuery,
-        (snapshot) => { activeShifts = snapshot.docs.map(deserializeShift); merge(); },
+        (snapshot) => { recordSnapshotReads('shifts:recurring-active', snapshot); activeShifts = snapshot.docs.map(deserializeShift); merge(); },
         (error) => console.error('Firestore Recurring Shifts (active) Error:', error)
     );
 
@@ -133,6 +141,7 @@ export const firestoreFetchAvailabilities = (setCalendarAvailabilities, calendar
     );
 
     return onSnapshot(q, (snapshot) => {
+        recordSnapshotReads('tutorAvailabilities', snapshot);
         const availabilities = snapshot.docs.map((doc) => {
             const data = doc.data();
             return {
@@ -168,6 +177,7 @@ export const firestoreFetchStudentRequests = (setCalendarStudentRequests, calend
     );
 
     return onSnapshot(q, (snapshot) => {
+        recordSnapshotReads('studentEventRequests', snapshot);
         const requests = snapshot.docs.map((doc) => {
             const data = doc.data();
             return {
@@ -186,112 +196,27 @@ export const firestoreFetchStudentRequests = (setCalendarStudentRequests, calend
     });
 };
 
+// Reference data comes from server routes backed by the shared Redis cache, so
+// staff tabs no longer each read whole users and Canvas collections.
+const fetchReference = async (path, field) => {
+    const response = await fetch(path, { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || `Unable to load ${field}.`);
+    return data[field];
+};
+
 export const fetchCacheTutors = () =>
-    getCachedOrFetch('tutors', async () => {
-        const [roleSnapshot, defaultRoleSnapshot, userRolesSnapshot] = await Promise.all([
-            getDocs(query(collection(db, 'users'), where('role', 'in', ['tutor', 'coach']))),
-            getDocs(query(collection(db, 'users'), where('defaultRole', 'in', ['tutor', 'coach']))),
-            getDocs(query(collection(db, 'users'), where('userRoles', 'array-contains-any', ['tutor', 'coach']))),
-        ]);
-
-        const usersMap = new Map();
-        [...roleSnapshot.docs, ...defaultRoleSnapshot.docs, ...userRolesSnapshot.docs].forEach((doc) => {
-            if (doc.data().disabled === true) return;
-            const { email, name, defaultRole, role, userRoles } = doc.data();
-            if (!usersMap.has(email)) {
-                const roles = [defaultRole || role, ...(userRoles || [])].filter(Boolean);
-                usersMap.set(email, { name, roles });
-            }
-        });
-
-        return [...usersMap.entries()].map(([email, { name, roles }]) => ({ email, name, roles }));
-    });
+    getCachedOrFetch('tutors', () => fetchReference('/api/reference/tutors', 'tutors'));
 
 export const fetchCacheSubjects = () =>
     getCachedOrFetch('subjects', async () => []);
 
 export const fetchCacheClasses = () =>
-    getCachedOrFetch('classes', async () => {
-        const [coursesSnapshot, enrollmentsSnapshot] = await Promise.all([
-            getDocs(collection(db, 'canvasCourses')),
-            getDocs(collection(db, 'canvasEnrollments')),
-        ]);
-
-        const studentsByCourse = new Map();
-        enrollmentsSnapshot.docs.forEach((docSnap) => {
-            const data = docSnap.data();
-            const courseId = String(data.courseId || '');
-            if (!courseId) return;
-            const students = studentsByCourse.get(courseId) || [];
-            students.push({
-                id: data.userId,
-                canvasUserId: data.userId,
-                enrollmentId: docSnap.id,
-                email: data.email || data.emailLower || '',
-                name: data.userName || data.email || data.emailLower || '',
-                sortableName: data.sortableName || '',
-                enrollmentState: data.enrollmentState || '',
-                lastActivityAt: data.lastActivityAt || null,
-                currentScore: data.currentScore ?? null,
-                currentGrade: data.currentGrade || null,
-                finalScore: data.finalScore ?? null,
-                finalGrade: data.finalGrade || null,
-            });
-            studentsByCourse.set(courseId, students);
-        });
-
-        return coursesSnapshot.docs.map((docSnap) => {
-            const data = docSnap.data();
-            return {
-                id: docSnap.id,
-                name: data.name || '',
-                courseCode: data.courseCode || '',
-                workflowState: data.workflowState || '',
-                termId: data.termId ?? null,
-                termName: data.termName || '',
-                termStartAt: data.termStartAt || null,
-                termEndAt: data.termEndAt || null,
-                syncedAt: data.syncedAt || null,
-                rosterSyncedAt: data.rosterSyncedAt || null,
-                blueprintCourseId: data.blueprintCourseId || null,
-                blueprintCourseName: data.blueprintCourseName || null,
-                blueprintCourseCode: data.blueprintCourseCode || null,
-                students: studentsByCourse.get(docSnap.id) || [],
-            };
-        });
-    });
-
-export const fetchCacheStudents = () =>
-    getCachedOrFetch('students', async () => {
-        const snapshot = await getDocs(collection(db, 'canvasUsers'));
-        return snapshot.docs.map((doc) => {
-            const { email, name, sortableName, sisId } = doc.data();
-            return {
-                id: doc.id,
-                canvasUserId: doc.id,
-                email,
-                name: name || email,
-                sortableName,
-                sisId,
-            };
-        });
-    });
+    getCachedOrFetch('classes', () => fetchReference('/api/reference/classes', 'classes'));
 
 export const fetchStudentTutorEligibility = async (studentEmail) => {
     if (!studentEmail) {
         return { coverageKeys: [], eligibleTutorEmails: [], eligibleTutors: [] };
     }
-
-    const snapshot = await getDoc(doc(db, 'studentTutorEligibility', studentEmail.toLowerCase()));
-    if (!snapshot.exists()) {
-        return { coverageKeys: [], eligibleTutorEmails: [], eligibleTutors: [] };
-    }
-
-    const data = snapshot.data();
-    return {
-        coverageKeys: data.coverageKeys || [],
-        eligibleTutorEmails: data.eligibleTutorEmails || [],
-        eligibleTutors: data.eligibleTutors || [],
-        updatedAt: data.updatedAt || null,
-    };
+    return fetchReference('/api/reference/eligibility', 'eligibility');
 };

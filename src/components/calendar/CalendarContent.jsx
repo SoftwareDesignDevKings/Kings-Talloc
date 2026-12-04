@@ -26,6 +26,11 @@ import CustomEvent, { getEventParticipantInitials } from './CustomEvent.jsx';
 import CalendarFilterPanel from './CalendarFilterPanel.jsx';
 import CalendarToolbar from './CalendarToolbar';
 import CalendarRenderModals from './CalendarRenderModals.jsx';
+import ThreeDayView from './ThreeDayView.jsx';
+import AgendaEvent from './AgendaEvent.jsx';
+import { Plus } from '@untitledui/icons';
+import { Button } from '@/components/untitled/button';
+import controlStyles from '@/styles/calendarControls.module.css';
 
 import { calendarUIGetEventStyle, calendarUIMessages } from '@/utils/calendarUI';
 
@@ -61,6 +66,34 @@ const calendarFormats = {
         `${calendarLocalizer.format(start, DISPLAY_DATE_FORMAT, culture)} – ${calendarLocalizer.format(end, DISPLAY_DATE_FORMAT, culture)}`,
 };
 
+// Phones get short day names so the toolbar date fits on one line.
+const mobileCalendarFormats = {
+    ...calendarFormats,
+    dayHeaderFormat: 'EEE d MMM',
+    dayRangeHeaderFormat: ({ start, end }, culture, calendarLocalizer) =>
+        `${calendarLocalizer.format(start, 'd MMM', culture)} – ${calendarLocalizer.format(end, 'd MMM', culture)}`,
+    agendaHeaderFormat: ({ start, end }, culture, calendarLocalizer) =>
+        `${calendarLocalizer.format(start, 'd MMM', culture)} – ${calendarLocalizer.format(end, 'd MMM', culture)}`,
+    agendaDateFormat: 'EEE d MMM',
+    dayFormat: 'EEE d',
+};
+
+const MOBILE_VIEWS = { day: true, threeDay: ThreeDayView, agenda: true };
+const MOBILE_VIEW_NAMES = Object.keys(MOBILE_VIEWS);
+const AGENDA_DAYS = 14;
+
+// The + button opens the create form at the next half hour on the shown day (or 9am on another day).
+const nextSlotOn = (day) => {
+    const now = new Date();
+    const start = new Date(day);
+    if (start.toDateString() === now.toDateString()) {
+        start.setHours(now.getHours(), now.getMinutes() < 30 ? 30 : 60, 0, 0);
+    } else {
+        start.setHours(9, 0, 0, 0);
+    }
+    return { start, end: new Date(start.getTime() + 30 * 60000) };
+};
+
 const DnDCalendar = withDragAndDrop(Calendar);
 
 const MemoisedCustomEvent = memo(CustomEvent);
@@ -94,8 +127,12 @@ const CalendarContent = () => {
     // track the calendar's displayed date to keep it in sync with the data provider
     const [calendarDate, setCalendarDate] = useState(() => {
         const requested = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('date') : null;
-        const date = requested ? new Date(requested) : calendarDateRange.start;
-        return Number.isNaN(+date) ? calendarDateRange.start : date;
+        // The loaded range starts on a Monday. Opening on that Monday put the phone's
+        // day view, and its "+" button, in the past; open on today when it is in range.
+        const today = new Date();
+        const fallback = today >= calendarDateRange.start && today <= calendarDateRange.end ? today : calendarDateRange.start;
+        const date = requested ? new Date(requested) : fallback;
+        return Number.isNaN(+date) ? fallback : date;
     });
     const [calendarView, setCalendarView] = useState(Views.WEEK);
     useEffect(() => {
@@ -105,8 +142,8 @@ const CalendarContent = () => {
 
 
     useEffect(() => {
-        if (device === 'mobile') {                                                                           
-            setCalendarView(Views.DAY);                                                                        
+        if (device === 'mobile') {
+            setCalendarView(Views.DAY);
         }
     }, [device]);
 
@@ -201,11 +238,24 @@ const CalendarContent = () => {
     /* ----------------------------------------------------------- */
     /* Permissions                                                 */
     /* ----------------------------------------------------------- */
+    // A fragment is only the unbooked part of an availability; dragging it would
+    // write the fragment's times over the real document. Open it to edit instead.
     const canDragEvent = (event) =>
-        strategy.permissions?.canDrag?.(event) ?? false;
+        !event.originalAvailabilityId && (strategy.permissions?.canDrag?.(event) ?? false);
 
     const canResizeEvent = (event) =>
-        strategy.permissions?.canResize?.(event) ?? false;
+        !event.originalAvailabilityId && (strategy.permissions?.canResize?.(event) ?? false);
+
+    // Availabilities are rendered split around clashing shifts (calendarAvailabilitySplit),
+    // giving fragments a synthetic id and truncated times. Resolve back to the real document
+    // so view/edit/delete/duplicate act on the underlying availability, not a render artifact.
+    const resolveAvailabilityFragment = (calEvent) => {
+        if (!calEvent.originalAvailabilityId) return calEvent;
+        const original = calendarAvailabilities.find((a) => a.id === calEvent.originalAvailabilityId);
+        if (!original) return calEvent;
+        const { originalAvailabilityId, ...rest } = calEvent;
+        return { ...rest, id: original.id, start: original.start, end: original.end };
+    };
 
     /* ----------------------------------------------------------- */
     /* ACTION + TARGET STATE                                       */
@@ -295,22 +345,8 @@ const CalendarContent = () => {
         const action = strategy.actions.getEventFlow(calEvent);
         if (!action) return;
 
-        let target = calEvent;
-        // Availabilities are rendered split around clashing shifts (calendarAvailabilitySplit),
-        // giving fragments a synthetic id and truncated times. Resolve back to the real document
-        // so view/edit/delete operate on the underlying availability, not a render artifact.
-        if (calEvent.originalAvailabilityId) {
-            const original = calendarAvailabilities.find(
-                (a) => a.id === calEvent.originalAvailabilityId,
-            );
-            if (original) {
-                const { originalAvailabilityId, ...rest } = calEvent;
-                target = { ...rest, id: original.id, start: original.start, end: original.end };
-            }
-        }
-
         setCalendarAction(action);
-        setCalendarTarget(target);
+        setCalendarTarget(resolveAvailabilityFragment(calEvent));
     };
 
     const handleSelectSlot = (slotInfo) => {
@@ -331,8 +367,10 @@ const CalendarContent = () => {
     };
 
     // rbc - handle event duplication
-    const handleDuplicateEvent = async (event) => {
+    const handleDuplicateEvent = async (renderedEvent) => {
         try {
+            // Duplicate the whole availability, not the unbooked fragment that was clicked.
+            const event = resolveAvailabilityFragment(renderedEvent);
             // calculate new start/end (next day, same duration)
             const duration = event.end - event.start;
             const newStart = addDays(event.start, 1);
@@ -504,7 +542,7 @@ const CalendarContent = () => {
     // existing optimistic update rolls back if coverage or conflicts changed.
     // handle RBC event drop
     const handleEventDrop = async ({ event, start, end }) => {
-        if (!strategy.permissions.canDrag(event)) {
+        if (!canDragEvent(event)) {
             return;
         }
 
@@ -518,7 +556,7 @@ const CalendarContent = () => {
 
     // handle RBC event resize
     const handleEventResize = async ({ event, start, end }) => {
-        if (!strategy.permissions.canResize(event)) {
+        if (!canResizeEvent(event)) {
             return;
         }
 
@@ -567,17 +605,34 @@ const CalendarContent = () => {
         />
     );
 
-    const rbcViews = device === 'mobile' ? [Views.DAY, Views.WEEK] : [Views.DAY, Views.WEEK, Views.MONTH];
+    const isMobile = device === 'mobile';
+    const rbcViews = isMobile ? MOBILE_VIEW_NAMES : [Views.DAY, Views.WEEK, Views.MONTH];
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const renderToolbar = useCallback(
+        (toolbarProps) => <CalendarToolbar {...toolbarProps} onOpenFilters={isMobile ? () => setFiltersOpen(true) : undefined} />,
+        [isMobile],
+    );
+    // List rows carry the event colour themselves; RBC would otherwise paint the whole table row.
+    const renderAgendaEvent = useCallback(
+        ({ event }) => <AgendaEvent event={event} style={calendarUIGetEventStyle(event, userRole, session.user.email).style} />,
+        [userRole, session.user.email],
+    );
+    const createFlow = strategy.actions.getCreateFlow?.();
+    const createLabel = {
+        [CalendarFlow.CREATE_SHIFT]: 'New booking',
+        [CalendarFlow.CREATE_AVAILABILITY]: 'Add availability',
+        [CalendarFlow.CREATE_STUDENT_REQUEST]: 'Request session',
+    }[createFlow];
 
     return (
-        <div className="d-flex h-100 w-100">
-            <div className="grow p-3 calendar-scroll-container position-relative" style={{ minWidth: 0 }}>
+        <div className="d-flex h-100 w-100 position-relative">
+            <div className={`grow p-3 calendar-scroll-container position-relative${isMobile ? ' calendar-mobile' : ''}`} style={{ minWidth: 0 }}>
                 <div className="h-100">
                     <DnDCalendar
                         className={surfaceStyles.surface}
                         culture="en-AU"
                         localizer={localizer}
-                        formats={calendarFormats}
+                        formats={isMobile ? mobileCalendarFormats : calendarFormats}
                         events={rbcEvents}
                         backgroundEvents={rbcBackgroundEvents}
                         startAccessor="start"
@@ -591,7 +646,8 @@ const CalendarContent = () => {
                         onNavigate={handleNavigate}
                         view={rbcViews.includes(calendarView) ? calendarView : Views.DAY}
                         onView={setCalendarView}
-                        views={rbcViews}
+                        views={isMobile ? MOBILE_VIEWS : rbcViews}
+                        length={AGENDA_DAYS}
 
                         draggableAccessor={canDragEvent}
                         resizableAccessor={canResizeEvent}
@@ -603,13 +659,14 @@ const CalendarContent = () => {
                         selectable
                         popup
                         messages={calendarUIMessages}
-                        eventPropGetter={event => calendarUIGetEventStyle(event, userRole, session.user.email)}
+                        eventPropGetter={event => (calendarView === Views.AGENDA ? {} : calendarUIGetEventStyle(event, userRole, session.user.email))}
 
                         onSelectEvent={handleSelectEvent}
                         onSelectSlot={handleSelectSlot}
 
                         components={{
-                            toolbar: CalendarToolbar,
+                            toolbar: renderToolbar,
+                            agenda: { event: renderAgendaEvent },
                             event: renderEvent,
                             timeSlotWrapper: renderTimeSlotWrapper,
                             header: ({ label }) => <span className={surfaceStyles.headerLabel}>{label}</span>
@@ -618,7 +675,14 @@ const CalendarContent = () => {
                 </div>
             </div>
         
-            <CalendarFilterPanel calendarStrategy={strategy} device={device} userRole={userRole} />
+            {isMobile && createLabel && (
+                <Button size="lg" color="primary" iconLeading={Plus} className={controlStyles.createButton}
+                    onClick={() => handleSelectSlot(nextSlotOn(calendarDate))}>
+                    {createLabel}
+                </Button>
+            )}
+
+            <CalendarFilterPanel mobileOpen={filtersOpen} onMobileOpenChange={setFiltersOpen} />
             
             {/* render different modals depending on the target, action  */}
             <CalendarRenderModals

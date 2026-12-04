@@ -1,0 +1,125 @@
+/* Shared layout, tables and forms come from schoolsAdmin.module.css; these are the timetable parts. */
+
+/* Student list */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 16px; border-bottom: 1px solid var(--uui-color-border-secondary); }
+.filter { flex: 1 1 200px; min-width: 0; }
+.filterNarrow { flex: 0 1 160px; min-width: 140px; }
+
+/* Editor */
+.editorTop { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; }
+.editorTop > div { min-width: 0; }
+.studentName { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--uui-color-text-primary); }
+.timetableList { display: flex; flex-wrap: wrap; gap: 8px; }
+.editorBody { display: flex; flex-direction: column; gap: 20px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.errorText { margin: 0 0 8px; }
+.statusLine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.statusLine > span { margin: 0; }
+.notice { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--uui-color-bg-secondary); font-size: .875rem; color: var(--uui-color-text-secondary); }
+.notice strong { color: var(--uui-color-text-primary); font-weight: 600; }
+.warning { margin: 0; padding: 12px 16px; border: 1px solid var(--uui-color-yellow-400); border-radius: 8px; background: var(--uui-color-yellow-50); font-size: .875rem; color: var(--uui-color-text-primary); }
+.warning svg { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; color: var(--uui-color-fg-warning-primary); }
+.warning p { margin: 0 0 4px; }
+.warning ul { margin: 0 0 8px; padding-left: 20px; }
+.rangeRow { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+.rangeRow > div { flex: 0 1 220px; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabCount { margin-left: 8px; font-size: .75rem; font-weight: 400; color: var(--uui-color-text-tertiary); }
+.weekPanel { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; }
+.weekPanel > p { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.brushes { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.brushLabel { font-size: .875rem; font-weight: 500; color: var(--uui-color-text-secondary); }
+.workArea { display: grid; grid-template-columns: minmax(0, 1fr) 260px; align-items: start; gap: 16px; }
+/* Scrolls sideways only, so an up or down wheel or swipe over the week moves the editor. */
+.gridRegion { min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-y: auto; }
+.cellPanel { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--uui-color-border-secondary); border-radius: 8px; position: sticky; top: 0; }
+.cellPanel h4 { margin: 0; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); }
+.cellPanelPeriod { margin: -8px 0 0; font-size: .875rem; color: var(--uui-color-text-secondary); }
+.cellPanelPeriod span { color: var(--uui-color-text-tertiary); }
+.kindOptions { gap: 10px; }
+.footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 4px; }
+.footer > p { margin: 0; flex: 1 1 260px; }
+
+/* Day picker: phones show one day at a time. */
+.dayPicker { display: none; gap: 4px; }
+.dayButton { flex: 1; min-height: 40px; padding: 0 4px; border: 1px solid var(--uui-color-border-primary); border-radius: 8px; background: var(--uui-color-bg-primary); font-size: .875rem; font-weight: 500; color: var(--uui-color-text-secondary); }
+.dayButton[aria-pressed='true'] { border-color: var(--tks-secondary); background: var(--tks-primary-subtle); color: var(--tks-secondary); }
+.dayButton:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+
+/* Grid */
+.grid { width: 100%; min-width: 600px; table-layout: fixed; border-collapse: separate; border-spacing: 6px; margin: -6px; }
+.grid th { padding: 0 4px 2px; font-size: .75rem; font-weight: 600; text-align: left; color: var(--uui-color-text-tertiary); }
+.grid td { padding: 0; vertical-align: top; }
+.cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    width: 100%;
+    min-height: 76px;
+    padding: 6px 8px;
+    border: 1px solid var(--uui-color-neutral-300);
+    border-radius: 6px;
+    background: var(--uui-color-neutral-100);
+    font-size: .75rem;
+    line-height: 1.35;
+    text-align: left;
+    color: var(--uui-color-text-secondary);
+    cursor: pointer;
+}
+.cell:hover { border-color: var(--uui-color-neutral-500); }
+.cell:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.cell[data-selected] { box-shadow: 0 0 0 2px var(--tks-secondary); }
+.cellPeriod { font-weight: 600; color: var(--uui-color-text-primary); }
+.cellTime { color: var(--uui-color-text-tertiary); }
+.cellKind { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-weight: 600; }
+.cellKind svg { width: 14px; height: 14px; flex-shrink: 0; }
+.cellLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Unset reads as a gap to fill: dashed, white and plainly worded, never like a class. */
+.cell[data-kind='unset'] { border-style: dashed; border-color: var(--uui-color-neutral-400); background: var(--uui-color-bg-primary); }
+.cell[data-kind='unset'] .cellKind { font-weight: 400; font-style: italic; color: var(--uui-color-text-tertiary); }
+.cell[data-kind='study'] { border-color: var(--tks-primary); background: var(--tks-primary-subtle); }
+.cell[data-kind='study'] .cellKind { color: var(--tks-secondary); }
+.cell[data-kind='tutored'] { border-color: var(--uui-color-green-500); background: var(--uui-color-green-50); }
+.cell[data-kind='tutored'] .cellKind { color: var(--uui-color-green-700); }
+.cell[data-kind='class'] .cellKind { color: var(--uui-color-neutral-700); }
+
+@container (max-width: 900px) {
+    .workArea { grid-template-columns: minmax(0, 1fr); }
+    .cellPanel { position: static; }
+}
+@container (max-width: 640px) {
+    .dayPicker { display: flex; }
+    .grid { min-width: 0; }
+    .grid .otherDay { display: none; }
+    .grid .emptyCell { display: none; }
+}
+
+/* Fill from a file */
+.uploadRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* The native input stays focusable for keyboards and screen readers; its label is what people see. */
+.fileInput { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.fileLabel { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 8px 12px; border: 1px solid var(--uui-color-border-primary); border-radius: 8px; background: var(--uui-color-bg-primary); font-size: .875rem; font-weight: 600; color: var(--uui-color-text-secondary); cursor: pointer; }
+.fileLabel:hover { background: var(--uui-color-bg-primary_hover); }
+.fileLabel svg { width: 18px; height: 18px; color: var(--uui-color-fg-quaternary); }
+.fileInput:focus-visible + .fileLabel { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.fileInput:disabled + .fileLabel { cursor: not-allowed; opacity: .5; }
+.fileName { min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-size: .875rem; color: var(--uui-color-text-primary); }
+.uploadResult { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--uui-color-border-secondary); border-radius: 8px; }
+.uploadResult h4 { margin: 0; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); overflow-wrap: anywhere; }
+.uploadResult h4:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.nameCheck { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; font-size: .875rem; }
+.nameCheck div { min-width: 0; }
+.nameCheck dt { font-weight: 500; color: var(--uui-color-text-tertiary); }
+.nameCheck dd { margin: 0; font-weight: 600; color: var(--uui-color-text-primary); overflow-wrap: anywhere; }
+.uploadResult > p { margin: 0; }
+.uploadSummary { font-size: .875rem; color: var(--uui-color-text-secondary); }
+.uploadList h5 { margin: 0; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); }
+.uploadList p { margin: 2px 0 4px; }
+.uploadList ul { margin: 0; padding-left: 20px; font-size: .875rem; overflow-wrap: anywhere; }
+.uploadList li span { color: var(--uui-color-text-primary); }
+.inlineIcon { width: 16px; height: 16px; margin-right: 2px; vertical-align: -3px; color: var(--uui-color-fg-warning-primary); }
+/* Filled from a file and not saved yet: a dotted inner ring plus the words "From file". */
+.cell[data-uploaded] { outline: 2px dotted var(--tks-secondary); outline-offset: -4px; }
+.cell[data-uploaded]:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.cellUpload { font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--tks-secondary); }

@@ -1,13 +1,17 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Sidebar from '@/components/Sidebar';
+import PageLoading from '@/components/PageLoading';
+import MobileNav from '@/components/MobileNav';
 import { usePathname } from 'next/navigation';
 import usePrefetchRoutes from '@/hooks/usePrefetchRoutes';
+import { currentNavigationItem } from '@/constants/navigation';
 
 /**
  * Main application layout for authenticated users
- * - Gradient background with sidebar and white card container
- * - Dashboard title and user email display
+ * - Desktop: sidebar, dashboard title and user email
+ * - Phone (<768px): a bottom tab bar instead of the sidebar; the current tab names the page
  * @param {Object} session - NextAuth session object
  * @param {string} userRole - The role of the current user (student, teacher, admin, or tutor)
  * @param {JSX} children - Page content
@@ -21,10 +25,21 @@ const AppLayout = ({ session, userRole, children }) => {
     } else if (userRole === 'teacher') {
         dashboardTitle = 'Teacher Dashboard';
     } else if (userRole === 'admin') {
-        dashboardTitle = 'Admin Dashboard';    
+        dashboardTitle = 'Admin Dashboard';
     } else {
         dashboardTitle = 'Tutor Dashboard';
     }
+    const pageTitle = currentNavigationItem(pathname)?.label || 'Dashboard';
+
+    // Tab taps answer at once: the tapped tab highlights and the old page gives way to a spinner
+    // while the next page loads, instead of nothing visibly happening until it arrives.
+    const [pendingHref, setPendingHref] = useState(null);
+    useEffect(() => { setPendingHref(null); }, [pathname]);
+    useEffect(() => {
+        if (!pendingHref) return undefined;
+        const giveUp = window.setTimeout(() => setPendingHref(null), 10000);
+        return () => window.clearTimeout(giveUp);
+    }, [pendingHref]);
 
     return (
         <div className="d-flex app-shell">
@@ -32,23 +47,29 @@ const AppLayout = ({ session, userRole, children }) => {
 
             {/* main content area */}
             <div className="grow d-flex flex-column overflow-hidden bg-white">
-                <div className="p-4 p-md-4 d-flex flex-column grow overflow-hidden">
+                {/* Phones show no title bar (the highlighted tab says where you are); keep it for screen readers. */}
+                <h1 className="visually-hidden mobile-only">{pageTitle}</h1>
+
+                <div className="p-4 p-md-4 d-flex flex-column grow overflow-hidden app-content">
                     {/* Header section: responsive alignment */}
-                    <div className="ps-1 text-center text-md-start">
+                    <div className="ps-1 text-center text-md-start desktop-only">
                         <h1 className="dashboard-title ps-1 mt-2">{dashboardTitle}</h1>
                         <p className="ps-1 mb-0 text-muted signed-in-text">Signed in as {session.user.email}</p>
                     </div>
 
                     {/* divider */}
-                    <hr className="my-4 divider-offset"/>
+                    <hr className="my-4 divider-offset desktop-only"/>
 
                     {/* content area with scroll */}
                     <div className={`grow overflow-hidden content-scroll-area${pathname === '/calendar' ? ' calendar-content-area' : ''}`}>
                         <div key={pathname} className="h-100">
                             {children}
                         </div>
+                        {pendingHref && <PageLoading covering />}
                     </div>
                 </div>
+
+                <MobileNav user={session.user} userRole={userRole} pendingHref={pendingHref} onNavigate={setPendingHref} />
             </div>
         </div>
     );

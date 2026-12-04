@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { MultiSelect } from '@/components/untitled/multi-select';
 import { db } from '@/firestore/firestoreClient';
-import { collection, getDocs, setDoc, doc } from 'firebase/firestore';
+import { setDoc, doc } from 'firebase/firestore';
+import { fetchCacheClasses } from '@/firestore/firestoreFetch';
 import useAlert from '@/hooks/useAlert';
 import { AppLogout } from '@/lib/security/clientAuth';
 import styles from '@/styles/userRoles.module.css';
@@ -14,6 +15,8 @@ import { Toggle } from '@/components/untitled/toggle';
 import { Dialog, Modal, ModalOverlay } from '@/components/untitled/modal';
 import { TableCard } from '@/components/untitled/table-card';
 import { Badge } from '@/components/untitled/badge';
+import { Select } from '@/components/untitled/select';
+import { YEAR_LEVELS } from '@/lib/schools/schoolCalendar';
 import { SearchLg, XClose, Upload01, Edit01, Trash01 } from '@untitledui/icons';
 import { getRequestNotificationPreference } from '@/utils/requestNotifications';
 import {
@@ -33,6 +36,7 @@ const getRolePriority = (user) => {
 };
 
 const sortUsers = (list) => [...list].sort((a, b) => getRolePriority(a) - getRolePriority(b));
+const NO_LINK = { schoolId: null, yearLevel: null };
 
 const UserRolesManager = () => {
     const [users, setUsers] = useState([]);
@@ -46,6 +50,12 @@ const UserRolesManager = () => {
     const [userRoles, setUserRoles] = useState([]); // Additional roles array
     const [requestNotificationsEnabled, setRequestNotificationsEnabled] = useState(null);
     const [tutorCoverage, setTutorCoverage] = useState([]);
+    const [schoolId, setSchoolId] = useState(null);
+    const [yearLevel, setYearLevel] = useState(null);
+    const linkBaseline = useRef(NO_LINK);
+    // null until loaded; the selects stay disabled, so the link is left unchanged on save.
+    const [schools, setSchools] = useState(null);
+    const [schoolsFailed, setSchoolsFailed] = useState(false);
     const [canvasCourses, setCanvasCourses] = useState([]);
     const [showModal, setShowModal] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
@@ -71,10 +81,12 @@ const UserRolesManager = () => {
         setUsersLoading(true);
         setUsersError('');
         try {
-            const querySnapshot = await getDocs(collection(db, 'users'));
-            const usersList = querySnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+            // Served from the cached server list, which account changes refresh.
+            const response = await fetch('/api/users', { cache: 'no-store' });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message);
 
-            const sortedUsers = sortUsers(usersList);
+            const sortedUsers = sortUsers(result.users);
             setUsers(sortedUsers);
             setFilteredUsers(sortedUsers);
         } catch (error) {
@@ -88,15 +100,15 @@ const UserRolesManager = () => {
     useEffect(() => {
         loadUsers();
 
-        const fetchCanvasCourses = async () => {
-            const querySnapshot = await getDocs(collection(db, 'canvasCourses'));
-            setCanvasCourses(querySnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-        };
-
-        fetchCanvasCourses().catch((error) => {
+        // Coverage options use the same cached course list as the Classes page.
+        fetchCacheClasses().then(setCanvasCourses).catch((error) => {
             console.error('Error loading Canvas coverage options:', error);
             setCanvasCourses([]);
         });
+        fetch('/api/schools', { cache: 'no-store' })
+            .then(response => (response.ok ? response.json() : Promise.reject(new Error('Schools unavailable'))))
+            .then(data => setSchools(data.schools))
+            .catch(error => { console.error('Error loading schools:', error); setSchoolsFailed(true); });
     }, [loadUsers]);
 
     useEffect(() => {
@@ -126,12 +138,18 @@ const UserRolesManager = () => {
 
         try {
             const coverage = userHasTutorAccess ? serialiseTutorCoverage(tutorCoverage) : [];
+            // Only fields changed in this edit are sent: the list may predate a bulk class link,
+            // and an explicit null would clear it on the server.
+            const link = {
+                ...((schoolId || null) !== linkBaseline.current.schoolId && { schoolId: schoolId || null }),
+                ...((yearLevel ?? null) !== linkBaseline.current.yearLevel && { yearLevel: yearLevel ?? null }),
+            };
             const response = await fetch('/api/users', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ mode: isEditing ? 'update' : 'create', email, name,
                     defaultRole: role, userRoles,
                     requestNotificationsEnabled: userHasTeacherAccess && (requestNotificationsEnabled ?? getRequestNotificationPreference(email)),
-                    tutorCoverage: coverage }),
+                    tutorCoverage: coverage, ...link }),
             });
             const result = await response.json();
             if (!response.ok) throw new Error(result.message || 'Unable to save account.');
@@ -142,11 +160,16 @@ const UserRolesManager = () => {
 
             handleCloseModal();
 
-            const querySnapshot = await getDocs(collection(db, 'users'));
-            const usersList = querySnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-            const sortedUsers = sortUsers(usersList);
-            setUsers(sortedUsers);
-            setFilteredUsers(sortedUsers);
+            // Show the saved account straight away instead of re-reading every user.
+            const key = email.trim().toLowerCase();
+            const saved = { email: email.trim(), name: name.trim(), role, defaultRole: role, userRoles: [...new Set(userRoles)],
+                requestNotificationsEnabled: userHasTeacherAccess && (requestNotificationsEnabled ?? getRequestNotificationPreference(email)),
+                tutorCoverage: coverage, tutorCoverageKeys: coverage.map(item => item.key), ...link };
+            setUsers(previous => {
+                const existing = previous.find(user => (user.email || user.id || '').toLowerCase() === key);
+                const others = previous.filter(user => user !== existing);
+                return sortUsers([...others, { ...existing, ...saved, id: existing?.id || key, email: existing?.email || saved.email }]);
+            });
         } catch (error) {
             console.error('Error adding/updating user:', error);
             if (error.code === 'permission-denied') {
@@ -193,6 +216,9 @@ const UserRolesManager = () => {
             user.tutorCoverageKeys || [],
             tutorCoverageOptions,
         ));
+        linkBaseline.current = { schoolId: user.schoolId || null, yearLevel: user.yearLevel ?? null };
+        setSchoolId(linkBaseline.current.schoolId);
+        setYearLevel(linkBaseline.current.yearLevel);
         setIsEditing(true);
         setShowModal(true);
     };
@@ -207,6 +233,9 @@ const UserRolesManager = () => {
         setUserRoles([]);
         setRequestNotificationsEnabled(null);
         setTutorCoverage([]);
+        setSchoolId(null);
+        setYearLevel(null);
+        linkBaseline.current = NO_LINK;
         setIsEditing(false);
     };
 
@@ -297,6 +326,8 @@ const UserRolesManager = () => {
                         setUserRoles([]);
                         setRequestNotificationsEnabled(null);
                         setTutorCoverage([]);
+                        setSchoolId(null);
+                        setYearLevel(null);
                     }}
                 >
                     Add User Role
@@ -327,6 +358,9 @@ const UserRolesManager = () => {
                                 <td className={styles.userCell}>
                                     <div className={styles.userName}>{user.name || user.email}</div>
                                     <div className={styles.userEmail}>{user.email}</div>
+                                    {user.schoolId && <div className={styles.userEmail}>
+                                        {[schools?.find(school => school.id === user.schoolId)?.name, user.yearLevel && `Year ${user.yearLevel}`].filter(Boolean).join(' · ')}
+                                    </div>}
                                 </td>
                                 <td className={styles.rolesCell}>
                                     <span className={styles.compactLabel} aria-hidden="true">Roles</span>
@@ -510,6 +544,27 @@ const UserRolesManager = () => {
                                             />
                                         </div>
                                     )}
+                                    {/* Last, so the coverage menu above (which never flips upward) keeps its room below. */}
+                                    <div className={styles.modalSection}>
+                                        <div className={styles.schoolFields}>
+                                            <Select label="School" size="md" placeholder="No school" className={styles.schoolField}
+                                                selectedKey={schoolId || 'none'} onSelectionChange={key => setSchoolId(key === 'none' ? null : key)}
+                                                isDisabled={!schools} portalContainer={coveragePortal}
+                                                items={[{ id: 'none', label: 'No school' }, ...(schools || []).map(school => ({ id: school.id, label: school.name }))]}>
+                                                {item => <Select.Item id={item.id} label={item.label} />}
+                                            </Select>
+                                            <Select label="Year level" size="md" className={styles.yearField}
+                                                selectedKey={yearLevel ? String(yearLevel) : 'none'} onSelectionChange={key => setYearLevel(key === 'none' ? null : Number(key))}
+                                                isDisabled={!schools} portalContainer={coveragePortal}
+                                                items={[{ id: 'none', label: 'Not set' }, ...YEAR_LEVELS.map(year => ({ id: String(year), label: `Year ${year}` }))]}>
+                                                {item => <Select.Item id={item.id} label={item.label} />}
+                                            </Select>
+                                        </div>
+                                        <div className={styles.fieldHint}>
+                                            {schools ? 'Links a student to their school’s term dates, Week A/B and bell times.'
+                                                : schoolsFailed ? 'Schools could not be loaded, so the school link will stay as it is.' : 'Loading schools…'}
+                                        </div>
+                                    </div>
                                 </div>
                                 <div className="modal-footer border-top-0 pt-0">
                                     <Button

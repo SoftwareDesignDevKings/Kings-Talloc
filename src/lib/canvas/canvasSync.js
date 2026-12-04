@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/firestore/firestoreAdmin';
 import { createCanvasClient } from './canvasClient';
 import {
@@ -10,10 +11,17 @@ import {
 } from './canvasMappers';
 import { getStaleEnrollmentIdsForDeletion } from './canvasSyncPlanning';
 import { rebuildStudentTutorEligibility } from './tutorEligibility';
+import { invalidateCanvas } from './canvasCache';
 
 const SYNC_STATE_REF = adminDb.collection('canvasSyncState').doc('main');
 const BATCH_LIMIT = 400;
 const SYNC_LOCK_STALE_MS = 30 * 60 * 1000;
+
+// Earlier syncs stored grades, activity and SIS ids that nothing reads. Writes merge,
+// so these are cleared from each existing document the next time it is synced.
+const REMOVED_ENROLLMENT_FIELDS = ['lastActivityAt', 'currentScore', 'currentGrade', 'finalScore', 'finalGrade'];
+const REMOVED_USER_FIELDS = ['sisId'];
+const removedFields = fields => Object.fromEntries(fields.map(field => [field, FieldValue.delete()]));
 
 class CanvasSyncAlreadyRunningError extends Error {
     constructor() {
@@ -145,12 +153,12 @@ const syncCourseEnrollments = async ({ client, courseId, syncedAt }) => {
         writes.push({
             type: 'set',
             ref: adminDb.collection('canvasUsers').doc(user.id),
-            data: user,
+            data: { ...user, ...removedFields(REMOVED_USER_FIELDS) },
         });
         writes.push({
             type: 'set',
             ref: adminDb.collection('canvasEnrollments').doc(mappedEnrollment.id),
-            data: mappedEnrollment,
+            data: { ...mappedEnrollment, ...removedFields(REMOVED_ENROLLMENT_FIELDS) },
         });
     }
 
@@ -276,13 +284,17 @@ export const runFullCanvasSync = async ({ client = createCanvasClient() } = {}) 
             completedAt,
         });
         throw error;
+    } finally {
+        // Writes are progressive, so even a failed sync may have changed Canvas data.
+        if (lockAcquired) await invalidateCanvas();
     }
 };
 
 export const getCanvasSyncStatus = async () => {
     const [stateDoc, logsSnapshot] = await Promise.all([
         SYNC_STATE_REF.get(),
-        adminDb.collection('canvasSyncLog').orderBy('startedAt', 'desc').limit(20).get(),
+        // No screen lists sync history; keep a few recent entries for troubleshooting.
+        adminDb.collection('canvasSyncLog').orderBy('startedAt', 'desc').limit(5).get(),
     ]);
 
     return {

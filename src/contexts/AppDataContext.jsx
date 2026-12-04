@@ -1,7 +1,7 @@
 'use client';
 import useBookableAvailability from '@/hooks/useBookableAvailability';
 
-import { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { startOfWeek, endOfWeek } from 'date-fns';
 import { recurringCalendarExpand } from '@/utils/calendarRecurringEvents';
 import {
@@ -12,7 +12,6 @@ import {
     fetchCacheTutors,
     fetchCacheClasses,
     fetchCacheSubjects,
-    fetchCacheStudents,
     fetchStudentTutorEligibility,
 } from '@/firestore/firestoreFetch';
 import useAuthSession from '@/hooks/useAuthSession';
@@ -65,7 +64,6 @@ export const AppDataContextProvider = ({ children }) => {
     const [appStudentRequests, setAppStudentRequests] = useState([]);
 
     const [subjects, setSubjects] = useState([]);
-    const [students, setStudents] = useState([]);
     const [tutors, setTutors] = useState([]);
     const [classes, setClasses] = useState([]);
     const [studentTutorEligibility, setStudentTutorEligibility] = useState({
@@ -79,10 +77,30 @@ export const AppDataContextProvider = ({ children }) => {
         end: endOfWeek(new Date(), { weekStartsOn: 1 }),
     });
 
-    const bookableAvailability = useBookableAvailability(userEmail, userRole === 'student', appDateRange);
+    // Only views that show bookable slots (the calendar) poll for them; other pages
+    // would otherwise re-read every tutor's schedule for each open student tab.
+    const [availabilityViewers, setAvailabilityViewers] = useState(0);
+    const watchBookableAvailability = useCallback(() => {
+        setAvailabilityViewers(count => count + 1);
+        return () => setAvailabilityViewers(count => count - 1);
+    }, []);
+    const bookableAvailability = useBookableAvailability(userEmail, userRole === 'student' && availabilityViewers > 0, appDateRange, { pollMs: 60000 });
 
     // Debounce the date range so rapid week navigation doesn't fire multiple subscriptions
     const [debouncedDateRange, setDebouncedDateRange] = useState(appDateRange);
+
+    // Calendar listeners start when a view that shows them (calendar, dashboard) first
+    // mounts, then stay attached: re-subscribing re-reads every matching document.
+    // Pages such as Classes or Tutor Hours never start them.
+    const [calendarDataWanted, setCalendarDataWanted] = useState(false);
+    const watchCalendarData = useCallback((initialRange) => {
+        if (initialRange) {
+            // Subscribe with the viewer's range straight away rather than the default week.
+            setAppDateRange(initialRange);
+            setDebouncedDateRange(initialRange);
+        }
+        setCalendarDataWanted(true);
+    }, []);
     useEffect(() => {
         const timer = setTimeout(() => setDebouncedDateRange(appDateRange), 300);
         return () => clearTimeout(timer);
@@ -103,19 +121,19 @@ export const AppDataContextProvider = ({ children }) => {
     // Effect 1: Persistent recurring shifts listener.
     // Only re-subscribes when user/role changes, not on week navigation.
     useEffect(() => {
-        if (!userEmail || !calendarStrategy.firestoreConstraints) return;
+        if (!calendarDataWanted || !userEmail || !calendarStrategy.firestoreConstraints) return;
         const unsub = firestoreFetchRecurringShifts(
             setRecurringBaseShifts,
             calendarStrategy.firestoreConstraints.shifts()
         );
         return () => unsub();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [userEmail, userRole]);
+    }, [calendarDataWanted, userEmail, userRole]);
 
     // Effect 2: Date-range listeners — re-subscribes on week navigation (debounced).
     // Also loads static reference data on user/role change.
     useEffect(() => {
-        if (!userEmail || !calendarStrategy.firestoreConstraints) return;
+        if (!calendarDataWanted || !userEmail || !calendarStrategy.firestoreConstraints) return;
         const { firestoreConstraints } = calendarStrategy;
 
         const unsubOneOff = firestoreFetchOneOffShifts(setOneOffShifts, debouncedDateRange, firestoreConstraints.shifts());
@@ -128,7 +146,7 @@ export const AppDataContextProvider = ({ children }) => {
             unsubRequests();
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [debouncedDateRange, userEmail, userRole]);
+    }, [calendarDataWanted, debouncedDateRange, userEmail, userRole]);
 
     // Effect 3: Static reference data — only re-fetches when user/role changes.
     useEffect(() => {
@@ -144,14 +162,6 @@ export const AppDataContextProvider = ({ children }) => {
             setTutors(tutorList);
             setClasses(classList);
             setSubjects(subjectList);
-
-            // Canvas users include roster data and are only needed by staff who manage classes.
-            if (canReadCanvasReferenceData) {
-                const studentList = await fetchReferenceDataSafely('students', fetchCacheStudents, []);
-                setStudents(studentList);
-            } else {
-                setStudents([]);
-            }
 
             if (userRole === 'student') {
                 const eligibility = await fetchReferenceDataSafely(
@@ -180,9 +190,10 @@ export const AppDataContextProvider = ({ children }) => {
         classes,
         subjects,
         tutors,
-        students,
         studentTutorEligibility,
         bookableAvailability,
+        watchBookableAvailability,
+        watchCalendarData,
 
         // date range
         calendarDateRange: appDateRange,
@@ -194,7 +205,6 @@ export const AppDataContextProvider = ({ children }) => {
         classes,
         subjects,
         tutors,
-        students,
         studentTutorEligibility,
         bookableAvailability,
         appDateRange,

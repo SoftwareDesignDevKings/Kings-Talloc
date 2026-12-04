@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { seedShiftInEmulator, seedStudentRequestInEmulator, seedUserInEmulator, seedStudentEligibilityInEmulator, confirmAction } from './wrapperFunctions';
 
 test.use({ timezoneId: 'Australia/Sydney' });
@@ -22,17 +23,17 @@ const documents = () => {
     return `http://${host}/v1/projects/${project}/databases/(default)/documents`;
 };
 const read = async path => {
-    const response = await fetch(`${documents()}/${path}`);
+    const response = await emulatorFetch(`${documents()}/${path}`);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Cannot read dashboard fixture: ${response.status}`);
     return response.json();
 };
 const remove = async path => {
-    const response = await fetch(`${documents()}/${path}`, { method: 'DELETE' });
+    const response = await emulatorFetch(`${documents()}/${path}`, { method: 'DELETE' });
     if (!response.ok) throw new Error(`Cannot remove dashboard fixture: ${response.status}`);
 };
 const patchWelcome = async fields => {
-    const response = await fetch(`${documents()}/users/student@kings.edu.au?updateMask.fieldPaths=hasSeenWelcome`, {
+    const response = await emulatorFetch(`${documents()}/users/student@kings.edu.au?updateMask.fieldPaths=hasSeenWelcome`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }),
     });
     if (!response.ok) throw new Error('Cannot prepare/restore demo welcome preference.');

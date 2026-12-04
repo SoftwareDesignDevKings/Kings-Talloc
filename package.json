@@ -21,6 +21,7 @@
         "ui:build": "tailwindcss -i src/components/untitled/styles/input.css -o src/components/untitled/styles/generated.css --minify"
     },
     "dependencies": {
+        "@anthropic-ai/sdk": "1.11.0",
         "@google-cloud/storage": "^8.4.0",
         "@upstash/ratelimit": "^2.0.8",
         "bootstrap": "^5.3.8",
@@ -46,6 +47,7 @@
         "react-datepicker": "^7.3.0",
         "react-dom": "^18",
         "react-select": "^5.8.0",
+        "read-excel-file": "9.3.20",
         "sanitize-html": "^2.18.1",
         "@upstash/redis": "^1.37.0",
         "@internationalized/date": "3.12.4",

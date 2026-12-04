@@ -1,7 +1,6 @@
 import { Figtree, Chivo } from 'next/font/google';
 import './globals.css';
 import { AppSessionContextProvider } from '@/contexts/AppSessionContext';
-import { AppDataContextProvider } from '@/contexts/AppDataContext';
 import Script from 'next/script';
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
@@ -25,6 +24,20 @@ const chivo = Chivo({
 export const metadata = {
     title: 'Kings-Talloc',
     description: 'TKS Computing Studies - Tutor Allocation App',
+    // iOS home screen app: open full screen with its own name under the icon
+    appleWebApp: {
+        capable: true,
+        title: 'Talloc',
+        statusBarStyle: 'default',
+    },
+};
+
+export const viewport = {
+    width: 'device-width',
+    initialScale: 1,
+    // Lets the phone tab bar reach behind the iPhone home indicator (padded with safe-area insets).
+    viewportFit: 'cover',
+    themeColor: '#1A4D6F',
 };
 
 export default async function RootLayout({ children }) {
@@ -58,21 +71,14 @@ export default async function RootLayout({ children }) {
                     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
                     crossOrigin="anonymous"
                 />
-                <link
-                    rel="stylesheet"
-                    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
-                    crossOrigin="anonymous"
-                />
             </head>
             <body suppressHydrationWarning>
                 <VersionGuard />
 
                 <AppSessionContextProvider>
-                    <AppDataContextProvider>
-                        <Suspense fallback={<LoadingPage />}>
-                            {children}
-                        </Suspense>
-                    </AppDataContextProvider>
+                    <Suspense fallback={<LoadingPage />}>
+                        {children}
+                    </Suspense>
                 </AppSessionContextProvider>
                 <Script
                     src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"

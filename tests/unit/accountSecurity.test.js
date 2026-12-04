@@ -2,6 +2,7 @@
 const mockDocuments = new Map(), mockAuthUsers = new Map();
 const mockDeletedField = Symbol('deleted');
 let mockSession, mockFailReads = false;
+const mockQueries = [];
 const mockToken = jest.fn(), mockRevoke = jest.fn(), mockRebuild = jest.fn();
 const mockWrite = (ref, data, merge = false) => {
     const next = merge ? { ...mockDocuments.get(ref.path), ...data } : { ...data };
@@ -24,16 +25,22 @@ jest.mock('@/lib/canvas/tutorEligibility', () => ({ rebuildStudentTutorEligibili
 jest.mock('@/firestore/firestoreAdmin', () => ({
     adminDb: {
         collection: collection => {
-            let first = '', last = '\uffff', count = Infinity;
+            let first = '', last = '￿', count = Infinity, fields = null;
+            const filters = [];
             const query = {
                 doc: id => mockReference(collection, id),
-                orderBy: () => query, startAt: value => { first = value; return query; },
+                where: (field, op, value) => { filters.push({ field, op, value }); return query; },
+                orderBy: () => query, select: (...selected) => { fields = selected; return query; }, startAt: value => { first = value; return query; },
                 endAt: value => { last = value; return query; }, limit: value => { count = value; return query; },
                 get: async () => {
                     if (mockFailReads) throw new Error('Database unavailable');
                     const ids = [...mockDocuments.keys()].filter(key => key.startsWith(`${collection}/`)).map(key => key.slice(collection.length + 1))
                         .filter(id => id >= first && id <= last).sort().slice(0, count);
-                    const docs = await Promise.all(ids.map(id => mockReference(collection, id).get()));
+                    const read = (await Promise.all(ids.map(id => mockReference(collection, id).get())))
+                        .filter(doc => filters.every(({ field, op, value }) => (op === '==' ? doc.data()[field] === value : op === 'array-contains-any' && (doc.data()[field] || []).some(item => value.includes(item)))));
+                    mockQueries.push({ collection, filters: [...filters], ids: read.map(doc => doc.id) });
+                    // Like Firestore, select() returns only the requested fields.
+                    const docs = fields ? read.map(doc => ({ ...doc, data: () => Object.fromEntries(fields.filter(field => field in doc.data()).map(field => [field, doc.data()[field]])) })) : read;
                     return { docs, size: docs.length, forEach: callback => docs.forEach(callback) };
                 },
             };
@@ -59,7 +66,7 @@ jest.mock('@/firestore/firestoreAdmin', () => ({
 const { authOptions } = require('@/lib/security/authConfig');
 const { getCurrentAccount } = require('@/lib/security/accountState');
 const { getRequiredSession, getRequiredAdminSession } = require('@/lib/security/serverAuth');
-const { POST: saveAccount, DELETE: deleteAccount } = require('@/app/api/users/route');
+const { GET: listAccounts, POST: saveAccount, DELETE: deleteAccount } = require('@/app/api/users/route');
 const { GET: calendarLink } = require('@/app/api/calendar/route');
 const { GET: calendarFeed } = require('@/app/api/calendar/feed/route');
 const admin = 'admin@school.test', student = 'student@school.test';
@@ -143,9 +150,13 @@ test('ordinary profile edits do not unnecessarily sign users out', async () => {
 });
 test('account deletion blocks existing sessions and OAuth reprovisioning, even if Firebase cleanup fails', async () => {
     mockRevoke.mockRejectedValueOnce(new Error('Auth cleanup unavailable'));
+    mockDocuments.set('studentTimetables/own', { studentEmail: student, schoolId: 'partner' });
+    mockDocuments.set('studentTimetables/other', { studentEmail: 'someone-else@kings.edu.au', schoolId: 'partner' });
     const response = await deleteAccount(request({ email: student }));
     expect(response.status).toBe(200); expect((await response.json()).warning).toBeTruthy();
     expect(mockDocuments.has(`users/${student}`)).toBe(false); expect(mockDocuments.has(`revokedAccounts/${student}`)).toBe(true);
+    // The deleted student's timetables go with the account; other students' stay.
+    expect(mockDocuments.has('studentTimetables/own')).toBe(false); expect(mockDocuments.has('studentTimetables/other')).toBe(true);
     expect(await authOptions.callbacks.signIn({ user: { email: student } })).toBe(false);
     expect(await getCurrentAccount(student, '')).toBeNull();
 });
@@ -158,6 +169,25 @@ test('only explicit admin recreation clears revocation; old cookies stay invalid
     expect(await authOptions.callbacks.signIn({ user })).toBe(true);
     expect(await getCurrentAccount(student, '')).toBeNull();
     expect(await getCurrentAccount(student, user.authVersion)).not.toBeNull();
+});
+test('admins link a student to an existing school and year level without signing them out', async () => {
+    mockDocuments.set('schools/partner', { name: 'Partner High' });
+    expect((await saveAccount(request(edit(student, { schoolId: 'partner', yearLevel: 10 })))).status).toBe(200);
+    expect(mockDocuments.get(`users/${student}`)).toMatchObject({ schoolId: 'partner', yearLevel: 10, authVersion: '' });
+    expect(mockRevoke).not.toHaveBeenCalled();
+    // Clients that omit the fields leave the link alone; null clears it.
+    await saveAccount(request(edit(student)));
+    expect(mockDocuments.get(`users/${student}`)).toMatchObject({ schoolId: 'partner', yearLevel: 10 });
+    await saveAccount(request(edit(student, { schoolId: null, yearLevel: null })));
+    expect(mockDocuments.get(`users/${student}`)).not.toHaveProperty('schoolId');
+    expect(mockDocuments.get(`users/${student}`)).not.toHaveProperty('yearLevel');
+});
+test.each([
+    [{ schoolId: 'missing' }, 409], [{ schoolId: '../users/admin' }, 400], [{ schoolId: 'partner', yearLevel: 13 }, 400], [{ yearLevel: '10' }, 400],
+])('invalid school links are rejected without changing the account %#', async (link, status) => {
+    mockDocuments.set('schools/partner', { name: 'Partner High' });
+    expect((await saveAccount(request(edit(student, link)))).status).toBe(status);
+    expect(mockDocuments.get(`users/${student}`)).toEqual(profile(student, 'student'));
 });
 test('calendar links store only a new private key, reuse it safely and reject exposed legacy keys', async () => {
     mockSession.user = { email: student, defaultRole: 'student', userRoles: [] };
@@ -172,6 +202,18 @@ test('calendar links store only a new private key, reuse it safely and reject ex
     expect((await calendarFeed(new Request(httpsUrl))).status).toBe(200);
     mockDocuments.get(`users/${student}`).authVersion = 'changed';
     expect((await calendarFeed(new Request(httpsUrl))).status).toBe(401);
+});
+test('calendar feeds read only the subscriber\'s shifts', async () => {
+    mockSession.user = { email: student, defaultRole: 'student', userRoles: [] };
+    const { httpsUrl } = await (await calendarLink()).json();
+    const shift = (title, emailsList) => ({ title, start: new Date('2027-04-06T05:00Z'), end: new Date('2027-04-06T06:00Z'), staff: emailsList, students: [], emailsList });
+    mockDocuments.set('shifts/mine', shift('Mine', [student]));
+    mockDocuments.set('shifts/other', shift('Other', ['tutor@school.test']));
+    mockQueries.length = 0;
+    const body = await (await calendarFeed(new Request(httpsUrl))).text();
+    expect(body).toContain('SUMMARY:Mine'); expect(body).not.toContain('SUMMARY:Other');
+    const shiftReads = mockQueries.filter(query => query.collection === 'shifts');
+    expect(shiftReads).toEqual([{ collection: 'shifts', filters: [{ field: 'emailsList', op: 'array-contains-any', value: [student] }], ids: ['mine'] }]);
 });
 test('session responses never contain old calendar credentials', async () => {
     const token = await authOptions.callbacks.jwt({ token: { email: student, calendarFeedToken: 'legacy' } });
@@ -210,4 +252,21 @@ test('ambiguous legacy spellings fail closed rather than choosing a privileged p
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});
     expect(await authOptions.callbacks.signIn({ user: { email: student } })).toBe(false);
     expect(mockDocuments.has(`users/${student}`)).toBe(false); error.mockRestore();
+});
+test('only admins can list accounts, and the list never includes auth versions', async () => {
+    mockDocuments.set(`users/${student}`, { ...profile(student, 'student', 'secret-version'), tutorCoverageKeys: [] });
+    const response = await listAccounts();
+    expect(response.status).toBe(200);
+    const { users } = await response.json();
+    expect(users.map(user => user.id).sort()).toEqual([admin, student].sort());
+    expect(JSON.stringify(users)).not.toContain('secret-version');
+    expect(users.find(user => user.id === student)).toEqual({ id: student, email: student, name: student, defaultRole: 'student', userRoles: [], tutorCoverageKeys: [] });
+    mockSession.user = { email: student, defaultRole: 'student', userRoles: [], authVersion: 'secret-version' };
+    expect((await listAccounts()).status).toBe(403);
+});
+test('a calendar feed request with the wrong secret is rejected before any profile lookup', async () => {
+    mockQueries.length = 0;
+    const unknown = 'nobody@school.test';
+    expect((await calendarFeed(new Request(`http://localhost/api/calendar/feed?uid=${unknown}&token=${'b'.repeat(64)}`))).status).toBe(401);
+    expect(mockQueries.filter(query => query.collection === 'users')).toEqual([]);
 });
