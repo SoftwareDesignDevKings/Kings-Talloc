@@ -9,7 +9,7 @@ import { readAvailability } from '@/lib/scheduling/readAvailability';
 import { availabilityCache } from '@/lib/scheduling/availabilityCache';
 import { readTutorDirectory } from '@/lib/scheduling/tutorDirectory';
 import { documentEvent } from '@/lib/scheduling/readSchedule';
-import { SYDNEY_ZONE, emailOf, overlaps, studentEmails } from '@/lib/scheduling/eventRules';
+import { SYDNEY_ZONE, emailOf, overlaps } from '@/lib/scheduling/eventRules';
 import { readSchoolDirectory } from '@/lib/schools/schoolDirectory';
 import { YEAR_LEVELS } from '@/lib/schools/schoolCalendar';
 import { validDocumentId, validIsoDate } from '@/lib/schools/schoolValidation';
@@ -52,13 +52,12 @@ const readTimetables = async emails => {
 };
 
 // Pending requests last at most a day, so starts from the day before cover the week.
-const readPendingRequests = async (start, end, emails) => {
+// All of them are kept: one with a listed tutor is declined by booking that tutor too.
+const readPendingRequests = async (start, end) => {
     const snapshot = await adminDb.collection('studentEventRequests').where('approvalStatus', '==', 'pending')
         .where('start', '>=', new Date(+start - 86400000)).where('start', '<', end).limit(MAX_PENDING).get();
     fail(snapshot.size >= MAX_PENDING, 'There are too many pending requests this week to compare at once.', 503);
-    const group = new Set(emails);
-    return snapshot.docs.map(documentEvent).filter(event => overlaps(event, { start, end })
-        && studentEmails(event).some(email => group.has(email)));
+    return snapshot.docs.map(documentEvent).filter(event => overlaps(event, { start, end }));
 };
 
 // JSON with keys in a fixed order at every level, so the same facts always give the same text.
@@ -139,7 +138,7 @@ export async function loadFinder({ schoolId, week: weekParam, yearLevel, classId
     const [timetables, schedule, pendingRequests, eligibility, tutorDirectory] = await Promise.all([
         readTimetables(emails),
         readAvailability(adminDb, start, end, null, emails, { cache: availabilityCache }),
-        readPendingRequests(start, end, emails),
+        readPendingRequests(start, end),
         Promise.all(emails.map(readStudentEligibility)),
         readTutorDirectory(),
     ]);

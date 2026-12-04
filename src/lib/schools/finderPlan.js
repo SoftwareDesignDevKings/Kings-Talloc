@@ -62,16 +62,23 @@ export function buildPlan(result, { booked = [], minGroup = PLAN_LIMITS.minGroup
     // A student can be suggested only if they are not booked this week already.
     const open = email => students.has(email) && !bookedSet.has(email);
     // A tutor who is also a student is never their own student.
-    const pairs = slots.flatMap(slot => slot.tutors.filter(tutor => tutor.status === 'available').map(tutor => ({
-        slot, tutor, students: slot.free.map(item => item.email).filter(email => email !== tutor.email && open(email) && !tutor.notEligibleFor.includes(email)),
-    }))).filter(pair => pair.students.length);
+    // Times as numbers once, so the greedy loop below never re-parses dates.
+    const span = new Map(slots.map(slot => [slot.id, { start: +asDate(slot.start), end: +asDate(slot.end) }]));
+    const pairs = slots.flatMap(slot => slot.tutors.filter(tutor => tutor.status === 'available').map(tutor => {
+        const notEligible = new Set(tutor.notEligibleFor);
+        return { slot, tutor, span: span.get(slot.id),
+            students: slot.free.map(item => item.email).filter(email => email !== tutor.email && open(email) && !notEligible.has(email)) };
+    })).filter(pair => pair.students.length);
 
     const placed = new Set();
     const proposals = [];
     const tutorCount = new Map();
     // Busy across roles: someone tutoring or being tutored in an overlapping suggestion can do neither again then.
-    const busy = (email, slot) => proposals.some(item => overlap(item, slot) && (item.tutor.email === email || item.students.some(student => student.email === email)));
-    const remaining = pair => (busy(pair.tutor.email, pair.slot) ? [] : pair.students.filter(email => !placed.has(email) && !busy(email, pair.slot)));
+    // Each person's suggested times are kept as they are added, instead of scanning every suggestion.
+    const taken = new Map();
+    const take = (email, times) => (taken.get(email) || taken.set(email, []).get(email)).push(times);
+    const busy = (email, times) => (taken.get(email) || []).some(item => item.start < times.end && item.end > times.start);
+    const remaining = pair => (busy(pair.tutor.email, pair.span) ? [] : pair.students.filter(email => !placed.has(email) && !busy(email, pair.span)));
     const better = (a, b) => b.count - a.count || order.get(a.pair.slot.id) - order.get(b.pair.slot.id)
         || (tutorCount.get(a.pair.tutor.email) || 0) - (tutorCount.get(b.pair.tutor.email) || 0)
         || a.pair.tutor.name.localeCompare(b.pair.tutor.name) || a.pair.tutor.email.localeCompare(b.pair.tutor.email);
@@ -83,7 +90,8 @@ export function buildPlan(result, { booked = [], minGroup = PLAN_LIMITS.minGroup
         if (!best) break;
         if (proposals.length >= PLAN_LIMITS.proposals) { truncated = true; break; }
         const { slot, tutor } = best.pair;
-        best.emails.forEach(email => placed.add(email));
+        best.emails.forEach(email => { placed.add(email); take(email, best.pair.span); });
+        take(tutor.email, best.pair.span);
         tutorCount.set(tutor.email, (tutorCount.get(tutor.email) || 0) + 1);
         const free = new Map(slot.free.map(item => [item.email, item]));
         const chosen = best.emails.map(email => ({ email, name: students.get(email).name })).sort(byName);
@@ -92,22 +100,31 @@ export function buildPlan(result, { booked = [], minGroup = PLAN_LIMITS.minGroup
             startTime: slot.startTime, endTime: slot.endTime, start: slot.start, end: slot.end,
             tutor: { email: tutor.email, name: tutor.name }, students: chosen,
             // Booking over a pending request declines it, as the period's own detail warns.
-            warnings: chosen.filter(student => free.get(student.email).pendingRequest).map(student => ({
-                type: 'pendingRequest', student, start: free.get(student.email).pendingRequest.start, end: free.get(student.email).pendingRequest.end,
-            })),
+            warnings: [
+                ...chosen.filter(student => free.get(student.email).pendingRequest).map(student => ({
+                    type: 'pendingRequest', student, start: free.get(student.email).pendingRequest.start, end: free.get(student.email).pendingRequest.end,
+                })),
+                // So does booking a tutor over a pending request they are on.
+                ...(tutor.pendingRequest ? [{ type: 'pendingRequest', student: { email: tutor.email, name: tutor.name }, start: tutor.pendingRequest.start, end: tutor.pendingRequest.end }] : []),
+            ],
         });
     }
 
     // Why everyone else is left out, checked in UNPLACED_REASONS order.
     const freeSomewhere = new Set(slots.flatMap(slot => slot.free.map(item => item.email)));
+    // Still placeable with a tutor not yet given an overlapping suggestion: one pass over the pairs,
+    // keeping for each student the largest group they could still join.
+    const largestGroup = new Map();
+    pairs.forEach(pair => {
+        const emails = remaining(pair);
+        emails.forEach(email => largestGroup.set(email, Math.max(largestGroup.get(email) || 0, emails.length)));
+    });
     const reasonFor = email => {
         if (bookedSet.has(email)) return 'bookedThisWeek';
         if (missing.has(email)) return 'noTimetable';
         if (!freeSomewhere.has(email)) return 'noFreePeriod';
-        // Still placeable with a tutor not yet given an overlapping suggestion.
-        const reachable = pairs.map(pair => remaining(pair)).filter(emails => emails.includes(email));
-        if (!reachable.length) return 'noTutor';
-        return truncated && reachable.some(emails => emails.length >= smallest) ? 'planFull' : 'groupTooSmall';
+        if (!largestGroup.has(email)) return 'noTutor';
+        return truncated && largestGroup.get(email) >= smallest ? 'planFull' : 'groupTooSmall';
     };
     const unplaced = [...students.values()].filter(student => !placed.has(student.email))
         .map(student => ({ email: student.email, name: student.name, reason: reasonFor(student.email) }))

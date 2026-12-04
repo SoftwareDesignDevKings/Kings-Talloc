@@ -26,11 +26,11 @@ describe('reading an upload', () => {
         expect(upload).toEqual({ kind, mediaType, data: Buffer.from(input.bytes).toString('base64') });
     });
 
-    test('an image at the size limit stays inside the API\'s 10 MB per-image limit once base64-encoded', () => {
-        const image = new Uint8Array(UPLOAD_LIMITS.bytes);
+    test('an image at the size limit stays inside the API\'s 5 MB per-image limit once base64-encoded', () => {
+        const image = new Uint8Array(UPLOAD_LIMITS.imageBytes);
         image.set(PNG);
         const { data } = readUpload({ bytes: image, type: 'image/png', name: 'big.png' });
-        expect(data.length).toBeLessThan(10 * 1024 * 1024);
+        expect(data.length).toBeLessThanOrEqual(5 * 1024 * 1024);
     });
 
     test('CSV, TSV and text arrive as text, however Windows or the browser declares them', () => {
@@ -49,7 +49,7 @@ describe('reading an upload', () => {
         [{ bytes: bytes([0, 0, 0, 0x18]), type: 'image/heic', name: 'IMG_0001.HEIC' }, 'badType', 'iPhone photos (HEIC) cannot be read.'],
         [{ bytes: bytes([0x50, 0x4b, 0, 3]), type: 'text/csv', name: 'renamed.csv' }, 'badType', 'This does not look like a real .csv file.'],
         [{ bytes: bytes([]), type: 'image/png', name: 'empty.png' }, 'empty', 'This file is empty.'],
-        [{ bytes: new Uint8Array(UPLOAD_LIMITS.bytes + 1), type: 'image/png', name: 'huge.png' }, 'tooLarge', 'This image is over 4 MB.'],
+        [{ bytes: new Uint8Array(UPLOAD_LIMITS.imageBytes + 1), type: 'image/png', name: 'huge.png' }, 'tooLarge', 'This image is too large to read.'],
         [{ bytes: new Uint8Array(UPLOAD_LIMITS.bytes + 1), type: 'application/pdf', name: 'huge.pdf' }, 'tooLarge', 'This PDF is over 4 MB.'],
         [{ bytes: text('x'.repeat(UPLOAD_LIMITS.textCharacters + 1)), type: 'text/csv', name: 'long.csv' }, 'tooLarge', 'too much text'],
     ])('refuses %#', (input, code, message) => {
