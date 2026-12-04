@@ -97,10 +97,14 @@ describe('focusDescription', () => {
         expect(focusDescription(sessionFocus(students, apart))).toBe('');
     });
 
-    test('with exactly one student with results, uses that student\'s topics', () => {
+    test("a one-student session uses that student's topics", () => {
         expect(focusDescription(sessionFocus([anastasia], distinctive))).toBe('Suggested focus: Data Science; Quokka Networks.');
-        expect(focusDescription(sessionFocus(students, { [anastasia.email]: distinctive[anastasia.email], [benedikt.email]: { topics: [], lastResultAt: null } })))
-            .toBe('Suggested focus: Data Science; Quokka Networks.');
+    });
+
+    test('a group where only one student has results offers nothing, so that student is not singled out', () => {
+        expect(focusDescription(sessionFocus(students, { [anastasia.email]: distinctive[anastasia.email], [benedikt.email]: { topics: [], lastResultAt: null } }))).toBe('');
+        // Nor when the others are not in Kings Track at all.
+        expect(focusDescription(sessionFocus([...students, { email: 'cat@school.test', name: 'Cat' }], { [anastasia.email]: distinctive[anastasia.email] }, ['cat@school.test']))).toBe('');
     });
 
     test('carries no mark, percentage, band, name, email, question or link', () => {
@@ -112,25 +116,25 @@ describe('focusDescription', () => {
     });
 
     test('adds the syllabus only where two topics share a name', () => {
-        const focus = { of: 1, topics: [{ topic: 'Projects', syllabus: 'Software Engineering' }, { topic: 'Projects', syllabus: 'Enterprise Computing' }, { topic: 'Networks', syllabus: 'Enterprise Computing' }] };
+        const focus = { of: 1, total: 1, topics: [{ topic: 'Projects', syllabus: 'Software Engineering' }, { topic: 'Projects', syllabus: 'Enterprise Computing' }, { topic: 'Networks', syllabus: 'Enterprise Computing' }] };
         expect(focusDescription(focus)).toBe('Suggested focus: Projects (Software Engineering); Projects (Enterprise Computing); Networks.');
     });
 
     test('is empty when there is nothing to suggest', () => {
         expect(focusDescription(sessionFocus(students, {}))).toBe('');
         expect(focusDescription(null)).toBe('');
-        expect(focusDescription({ of: 1, topics: [] })).toBe('');
+        expect(focusDescription({ of: 1, total: 1, topics: [] })).toBe('');
         expect(focusDescription({ of: 0, topics: [{ topic: 'Networks', count: 0 }] })).toBe('');
     });
 
     test('leaves out a topic that looks like a mark, a band, a link or an address', () => {
-        const focus = { of: 1, topics: ['Scored 40%', 'Marks 3/4', 'Got 3 / 4', 'Band 5 work', 'band6', 'See https://evil.test', 'www.evil.test', 'Networks', 'Bandwidth 2', 'Year 12 Networks']
+        const focus = { of: 1, total: 1, topics: ['Scored 40%', 'Marks 3/4', 'Got 3 / 4', 'Band 5 work', 'band6', 'See https://evil.test', 'www.evil.test', 'Networks', 'Bandwidth 2', 'Year 12 Networks']
             .map(topic => ({ topic })) };
         expect(focusDescription(focus)).toBe('Suggested focus: Networks; Bandwidth 2; Year 12 Networks.');
     });
 
     test('stays within 300 characters, keeping whole topics', () => {
-        const focus = { of: 1, topics: ['A', 'B', 'C'].map(letter => ({ topic: `${letter}${'x'.repeat(119)}` })) };
+        const focus = { of: 1, total: 1, topics: ['A', 'B', 'C'].map(letter => ({ topic: `${letter}${'x'.repeat(119)}` })) };
         const text = focusDescription(focus);
         expect(text.length).toBeLessThanOrEqual(300);
         expect(text).toBe(`Suggested focus: A${'x'.repeat(119)}; B${'x'.repeat(119)}.`);

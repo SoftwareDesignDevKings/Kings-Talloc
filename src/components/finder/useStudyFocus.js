@@ -19,6 +19,8 @@ const OFF = { state: 'off' };
 export default function useStudyFocus({ filters, resetKey, enabled }) {
     const [focus, setFocus] = useState(IDLE);
     const off = useRef(false);
+    // Until Kings Track has answered once, a pending request shows nothing, so a site without it never says "Loading".
+    const known = useRef(false);
     const requestId = useRef(0);
     const controller = useRef(null);
     const body = filters ? JSON.stringify(filters) : null;
@@ -33,7 +35,7 @@ export default function useStudyFocus({ filters, resetKey, enabled }) {
         const current = new AbortController();
         controller.current = current;
         const key = resetKey;
-        setFocus({ state: 'loading', key });
+        setFocus({ state: known.current ? 'loading' : 'checking', key });
         try {
             const response = await fetch('/api/finder/study-focus', {
                 method: 'POST', cache: 'no-store', signal: current.signal, headers: { 'Content-Type': 'application/json' }, body,
@@ -44,6 +46,7 @@ export default function useStudyFocus({ filters, resetKey, enabled }) {
                 off.current = true;
                 setFocus(OFF);
             } else if (response.ok && data.configured === true && data.students && typeof data.students === 'object') {
+                known.current = true;
                 setFocus({ state: 'done', key, students: data.students, unmatched: Array.isArray(data.unmatched) ? data.unmatched : [] });
             } else {
                 setFocus({ state: 'error', key, ...(response.status === 429 && typeof data.message === 'string' && { message: data.message.slice(0, 300) }) });

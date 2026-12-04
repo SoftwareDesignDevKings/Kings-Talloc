@@ -59,14 +59,15 @@ const unsafe = name => /[%@]|:\/\/|www\.|\d+\s*\/\s*\d+|\bband\s*\d/i.test(name)
  * Teams invite and calendar feeds show. Topic names only, with the syllabus only where
  * two topics share a name, so no marks, percentages, bands, names, questions or links.
  * So that it does not single out one student's weak topics in a group: with two or
- * more students with results, only topics shared by at least two of them; with
- * exactly one student with results, that student's topics. Empty when there is
- * nothing to suggest.
+ * more students with results, only topics shared by at least two of them; a student's
+ * own topics only in a one-student session. In a group where only one student has
+ * results, nothing is offered, as it would show the others whose weak topics they are.
+ * Empty when there is nothing to suggest.
  */
 export function focusDescription(focus) {
     const of = focus?.of ?? 0;
     const topics = (focus?.topics || []).filter(item => typeof item.topic === 'string' && item.topic && !unsafe(item.topic)
-        && (of === 1 || (of >= 2 && item.count >= 2)));
+        && ((of === 1 && focus.total === 1) || (of >= 2 && item.count >= 2)));
     const shared = name => topics.filter(item => item.topic.toLowerCase() === name.toLowerCase()).length > 1;
     const labels = [...new Set(topics.map(item => (shared(item.topic) && item.syllabus && !unsafe(item.syllabus) ? `${item.topic} (${item.syllabus})` : item.topic)))];
     // Whole topics only: one that does not fit is left off rather than cut.

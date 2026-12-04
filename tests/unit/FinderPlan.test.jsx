@@ -427,12 +427,12 @@ describe('study focus from Kings Track', () => {
         expect(mockEventForm.mock.calls.at(-1)[0].newEvent.description).toBe('Revise networks');
     });
 
-    test('with one student with results, ticking adds that student\'s topics', async () => {
+    test('in a group where only one student has results, the tick is not offered, so that student is not singled out', async () => {
         focusReply = () => respond({ ...focusAnswer, students: { ...focusAnswer.students, 'ben@school.test': { lastResultAt: null, topics: [] } } });
         await renderFinder();
         await waitFor(() => expect(suggestion()).toHaveTextContent('Suggested focus: Data Science (1 of 1), Networks (1 of 1)'));
-        fireEvent.click(choice());
-        expect((await book()).newEvent.description).toBe('Suggested focus: Data Science; Networks.');
+        expect(choice()).not.toBeInTheDocument();
+        expect((await book()).newEvent.description).toBe('');
     });
 
     test('with no topic two students share, the tick is not offered', async () => {
@@ -495,11 +495,12 @@ describe('study focus from Kings Track', () => {
         expect(seen.filter(([key, state]) => key === 'second' && state === 'done')).toEqual([]);
     });
 
-    test('while it loads the plan works as before, with a quiet line', async () => {
+    test('while the first check is pending nothing is shown, so a site without Kings Track never says Loading, and booking works', async () => {
         const pending = deferred();
         focusReply = () => pending.promise;
         await renderFinder();
-        expect(await within(planSection()).findByText('Loading study focus…')).toHaveAttribute('role', 'status');
+        await waitFor(() => expect(focusCalls()).toHaveLength(1));
+        expect(within(planSection()).queryByText('Loading study focus…')).not.toBeInTheDocument();
         fireEvent.click(within(planSection()).getByRole('button', { name: /^Review and book/ }));
         await screen.findByRole('dialog', { name: 'Add New Event' });
         expect(mockEventForm.mock.calls.at(-1)[0].newEvent.description).toBe('');

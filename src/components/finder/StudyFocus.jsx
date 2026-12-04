@@ -91,7 +91,7 @@ export const SessionFocus = ({ proposal, focus, when, chosen, onChoose }) => {
  * a retry (in the route's own words when the hourly limit is reached). Nothing when not set up.
  */
 export const StudyFocusStatus = ({ focus }) => {
-    if (focus.state === 'off') return null;
+    if (focus.state === 'off' || focus.state === 'checking') return null;
     const text = { loading: 'Loading study focus…', done: FOCUS_SOURCE_TEXT, error: focus.message || FOCUS_FAILED_TEXT }[focus.state] || '';
     return (
         <div className={styles.focusStatus}>
