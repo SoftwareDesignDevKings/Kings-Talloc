@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { DateTime } from 'luxon';
 import { seedShiftInEmulator, seedStudentRequestInEmulator, seedUserInEmulator } from './wrapperFunctions';
 
@@ -14,7 +15,7 @@ const base = () => {
     return `http://${host}/v1/projects/${project}/databases/(default)/documents`;
 };
 const patchHelp = async fields => {
-    const response = await fetch(`${base()}/users/student@kings.edu.au?updateMask.fieldPaths=hasSeenCalendarHelp`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+    const response = await emulatorFetch(`${base()}/users/student@kings.edu.au?updateMask.fieldPaths=hasSeenCalendarHelp`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
     if (!response.ok) throw new Error('Cannot prepare/restore local calendar help preference.');
 };
 let originalHelp;
@@ -41,7 +42,7 @@ const event = (page, title) => page.locator('.rbc-calendar .rbc-event').filter({
         await seedShiftInEmulator('ui-calendar-controls-coaching', makeShift('Calendar controls coaching', 'coaching'));
         await seedStudentRequestInEmulator('ui-calendar-controls-denied', { ...makeShift('Calendar controls denied', 'tutoring'), approvalStatus: 'denied', createdByStudent: true, isStudentRequest: true });
         if (info.project.name === 'student-tests') {
-            const response = await fetch(`${base()}/users/student@kings.edu.au`);
+            const response = await emulatorFetch(`${base()}/users/student@kings.edu.au`);
             if (!response.ok) throw new Error('Cannot snapshot local student help preference.');
             originalHelp = (await response.json()).fields.hasSeenCalendarHelp;
             await patchHelp({ hasSeenCalendarHelp: { booleanValue: true } });
@@ -50,7 +51,7 @@ const event = (page, title) => page.locator('.rbc-calendar .rbc-event').filter({
     });
     test.afterEach(async ({}, info) => {
         for (const path of ['shifts/ui-calendar-controls-tutoring', 'shifts/ui-calendar-controls-coaching', 'studentEventRequests/ui-calendar-controls-denied', 'users/ui-calendar-controls-choice@example.edu']) {
-            const response = await fetch(`${base()}/${path}`, { method: 'DELETE' });
+            const response = await emulatorFetch(`${base()}/${path}`, { method: 'DELETE' });
             if (!response.ok) throw new Error(`Cannot remove owned calendar fixture ${path}`);
         }
         if (info.project.name === 'student-tests' && helpPrepared) {

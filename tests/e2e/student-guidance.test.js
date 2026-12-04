@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { readFile, writeFile } from 'node:fs/promises';
 
 const student = 'student@kings.edu.au';
@@ -9,10 +10,10 @@ const base = () => {
     if (!project?.startsWith('demo-') || !/^(127\.0\.0\.1|localhost):\d+$/.test(host)) throw new Error('Guidance checks require local demo emulators.');
     return `http://${host}/v1/projects/${project}/databases/(default)/documents/users/${student}`;
 };
-const readStudent = async () => { const response = await fetch(base()); expect(response.ok).toBe(true); return (await response.json()).fields; };
+const readStudent = async () => { const response = await emulatorFetch(base()); expect(response.ok).toBe(true); return (await response.json()).fields; };
 const patchFlags = async fields => {
     const query = flags.map(flag => `updateMask.fieldPaths=${flag}`).join('&');
-    const response = await fetch(`${base()}?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+    const response = await emulatorFetch(`${base()}?${query}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
     if (!response.ok) throw new Error(`Cannot patch demo guidance flags (${response.status}): ${await response.text()}`);
 };
 const welcome = page => page.getByRole('dialog', { name: 'Welcome to Kings Talloc', exact: true });

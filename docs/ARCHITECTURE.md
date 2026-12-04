@@ -2,142 +2,21 @@
 
 ## Technology Stack
 
-The Talloc application is built using modern web technologies with a focus on scalability, performance, and developer experience.
-
 > [!IMPORTANT]
-> **Core Framework:** Next.js 15 (React 18)
+> **Core Framework:** Next.js 15 App Router (React 18), written in JavaScript
 >
 > **Deployment:** Vercel
 >
 > **Database:** Firebase Firestore
 >
-> **Authentication:** NextAuth.js with Microsoft OAuth
+> **Authentication:** NextAuth.js with Microsoft (Azure AD) OAuth, bridged to Firebase Auth
 
----
+Exact dependency versions are in `package.json`. The main libraries are:
 
-## Core Dependencies
-
-### Frontend Framework
-
-**Next.js** `^15.5.9`
-- App Router architecture
-- API routes for backend functionality
-- File-based routing
-
-**React** `^18`
-- Component-based UI architecture
-- Hooks for state management
-- Context API for global state
-
-### UI Libraries
-
-**Bootstrap** `^5.3.8`
-- Responsive grid system
-- Pre-built components
-- Utility classes for styling
-
-**React Big Calendar** `^1.13.1`
-- Interactive calendar views
-- Event management and scheduling
-
-**React DatePicker** `^7.3.0`
-- Date and time selection
-- Custom date range filtering
-
-**React Select** `^5.8.0`
-- Advanced dropdown selections
-- Multi-select capabilities
-- Custom styling options
-
-**React CSV** `^2.2.2`
-- Export data to CSV format
-- Used for tutor hours summary exports
-
-### Authentication & Authorization
-
-**NextAuth.js** `^4.24.11`
-- OAuth integration with Microsoft
-- Session management
-- JWT token handling
-- Role-based access control (RBAC)
-
-> [!NOTE]
-> **User Roles:**
-> - `teacher` - Full access to all features
-> - `tutor` - Limited access (calendar, hours tracking)
-> - `student` - Basic access (calendar view, personal events)
-
-### Database & Backend
-
-**Firebase** `^10.12.3`
-- Client-side Firestore SDK
-- Real-time database updates
-- Authentication integration
-
-**Firebase Admin** `^13.5.0`
-- Server-side Firestore operations
-- Admin SDK for privileged operations
-
-**Google APIs** `^164.0.0`
-- Google Calendar integration
-- Service account authentication
-
-### Document Processing
-
-**Docxtemplater** `^3.66.7`
-- Generate Word documents from templates
-- Used for timesheet generation
-
-**PizZip** `^3.2.0`
-- ZIP file handling for .docx files
-- Works with Docxtemplater
-
-### Utilities
-
-**date-fns** `^3.6.0`
-- Date manipulation and formatting
-- Timezone handling
-- Date calculations
-
-**browser-image-compression** `^2.0.2`
-- Client-side image optimization
-- Reduce file sizes before upload
-
----
-
-## Development Dependencies
-
-### Testing
-
-**Jest** `^30.2.0`
-- Unit and integration testing
-- Code coverage reports
-
-**@testing-library/react** `^16.3.0`
-- Component testing utilities
-- User interaction testing
-
-**@testing-library/jest-dom** `^6.9.0`
-- Custom Jest matchers for DOM
-
-**@firebase/rules-unit-testing** `^3.0.1`
-- Firestore security rules testing
-- Firebase emulator integration
-
-### Code Quality
-
-**ESLint** `^8`
-- Code linting and style enforcement
-- Next.js configuration
-
-**eslint-config-next** `14.2.5`
-- Next.js-specific linting rules
-
-### Security
-
-**jose** `^6.1.3`
-- JWT signing and verification
-- Token validation in tests
+- **UI:** Bootstrap (loaded from a CDN in `src/app/layout.jsx`), Untitled UI components in `src/components/untitled` (Tailwind CSS and React Aria), React Big Calendar, React Select, `@untitledui/icons`
+- **Server:** `firebase-admin`, `next-auth`, `@upstash/redis` and `@upstash/ratelimit`, `docxtemplater` and `pizzip` for Word timesheets, `sanitize-html`
+- **Dates:** `luxon` and `date-fns`; scheduling rules use the `Australia/Sydney` time zone
+- **Testing:** Jest with Testing Library, `@firebase/rules-unit-testing`, Playwright, `firebase-tools` for the emulators
 
 ---
 
@@ -145,315 +24,304 @@ The Talloc application is built using modern web technologies with a focus on sc
 
 ```
 src/
-├── app/                      # Next.js App Router
-│   ├── api/                 # API routes
-│   │   ├── auth/           # Authentication endpoints
-│   │   ├── calendar/       # Calendar operations
-│   │   ├── send-emails/    # Email notifications
-│   │   ├── timesheet/      # Timesheet generation
-│   │   └── download-template/  # Template downloads
-│   ├── calendar/           # Calendar page
-│   ├── classes/            # Class management (teacher-only)
-│   ├── dashboard/          # User dashboard
-│   ├── maintenance/        # Maintenance mode page
-│   ├── subjects/           # Subject management (teacher-only)
-│   ├── tutorHours/         # Hours tracking (teacher/tutor)
-│   ├── userRoles/          # User role management (teacher-only)
-│   ├── layout.jsx          # Root layout
-│   ├── loading.jsx         # Loading state
-│   └── page.jsx            # Landing page
-├── components/             # Reusable React components
-├── contexts/              # React Context definitions
-│   ├── AlertContext.jsx   # Global alerts
-│   ├── AuthContext.jsx    # Authentication state
-│   ├── CalendarDataContext.jsx  # Calendar data
-│   └── CalendarUIContext.jsx    # Calendar UI state
-├── firestore/             # Firestore operations
-│   ├── firestoreAdmin.js  # Server-side Firestore
-│   ├── firestoreClient.js # Client-side Firestore
-│   ├── firestoreDashboard*.js  # Role-specific dashboards
-│   ├── firestoreFetch.js  # Data fetching utilities
-│   └── firestoreOperations.js  # CRUD operations
-├── hooks/                 # Custom React hooks
-│   ├── useAlert.js       # Alert management
-│   ├── useAuthSession.js # Session handling
-│   ├── useCalendarStrategy.js  # Calendar logic
-│   └── useModalActionStrategy.js  # Modal actions
-├── providers/            # Context providers
-│   ├── AlertProvider.jsx
-│   ├── AppSessionProvider.jsx
-│   ├── AuthProvider.jsx
-│   ├── CalendarDataProvider.jsx
-│   └── CalendarUIProvider.jsx
-├── strategy/             # Strategy pattern implementations
-├── styles/               # Global styles and CSS
-├── utils/                # Utility functions
-└── middleware.js         # Next.js middleware (auth, RBAC)
+├── app/                       # Next.js App Router
+│   ├── api/                   # API routes (see API Routes below)
+│   ├── page.jsx               # Landing page
+│   ├── login/                 # Sign-in page
+│   ├── dashboard/             # Role-specific dashboard
+│   ├── calendar/              # Calendar
+│   ├── tutorHours/            # Hours summary and timesheet exports
+│   ├── userRoles/             # Manage Users (admin)
+│   ├── classes/               # Canvas class list (admin, teacher)
+│   ├── admin/canvas/          # Canvas course whitelist and sync (admin)
+│   ├── subjects/              # Redirects to /classes
+│   ├── maintenance/           # Maintenance mode page
+│   ├── 429/                   # Rate limit page
+│   ├── ui-preview/button/     # Development-only component preview
+│   ├── layout.jsx, loading.jsx, error.jsx, manifest.js
+├── components/                # React components
+│   ├── untitled/              # Untitled UI primitives (see its README)
+│   ├── calendar/, dashboard/, forms/, modals/, canvas/, icons/
+├── constants/                 # Navigation and calendar colours
+├── contexts/                  # React contexts (see Provider Tree)
+├── firestore/                 # Firebase clients and client-side data access
+│   ├── firestoreClient.js     # Browser Firebase app, Auth and Firestore
+│   ├── firestoreAdmin.js      # Server-only Admin SDK
+│   ├── firestoreFetch.js      # Firestore listeners and reference-data fetches
+│   ├── firestoreOperations.js # Calendar writes (via /api/scheduling) and email queue
+│   ├── schedulingClient.js    # POST /api/scheduling with an operation ID
+│   └── studentRequestApprovals.js
+├── hooks/                     # Client hooks
+├── lib/
+│   ├── cache/                 # Shared Redis read-through cache
+│   ├── canvas/                # Canvas API client, sync and tutor eligibility
+│   ├── microsoft/             # Microsoft token refresh and Teams event body helpers
+│   ├── patterns/              # Per-role calendar strategies
+│   ├── scheduling/            # Server scheduling service, event rules and hours calculation
+│   ├── security/              # NextAuth config, session checks, rate limits, CSP, account state
+│   └── telemetry/             # Firestore read logging
+├── styles/                    # CSS modules
+├── utils/                     # Calendar, Teams, validation and display helpers
+└── middleware.js              # Rate limiting, CSP, route protection, maintenance mode
 ```
 
 ---
 
-## Architecture Patterns
+## Roles and Authentication
 
-### 1. Authentication Flow
+### Roles
 
-> [!IMPORTANT]
-> **NextAuth.js** handles all authentication with Microsoft OAuth integration.
+There are five roles: `admin`, `teacher`, `tutor`, `coach` and `student`. Each user document stores a `defaultRole` (older documents also have `role`) and a `userRoles` array of additional roles. Permission checks in the middleware, API routes and Firestore rules accept a role from either field.
 
-**Flow:**
-1. User clicks "Sign in with Microsoft"
-2. Redirected to Microsoft login
-3. OAuth callback returns user data
-4. NextAuth.js creates session with JWT token
-5. User role fetched from Firestore
-6. Middleware validates token on protected routes
+A first sign-in creates a `student` account. Admins change roles in **Manage Users** (`/api/users`). Accounts with admin access can switch the UI between the admin view and the view for their default role.
 
-**Middleware Protection:**
-- All routes except `/`, `/login`, and `/api/auth/*` require authentication
-- Role-based route protection (teacher-only, teacher/tutor-only)
-- Maintenance mode support
+### Sign-in flow
 
-### 2. State Management
+1. The user signs in with Microsoft through NextAuth (`src/lib/security/authConfig.js`).
+2. The `signIn` callback finds or creates the `users` profile and creates a matching Firebase Auth user whose UID is the lowercase email.
+3. The `jwt` callback reloads the account (roles, `authVersion`, disabled or revoked state) and mints a Firebase custom token with those claims. The account lookup is cached briefly in Redis.
+4. In the browser, `AuthContext` signs in to Firebase Auth with that custom token (`src/lib/security/clientAuth.js`) and refreshes it every 50 minutes.
+5. Firestore rules decide browser access from that Firebase sign-in (see [Firestore security rules](#firestore-security-rules)).
 
-**Context API** is used for global state:
-- `AuthContext` - User authentication state
-- `AlertContext` - Toast notifications and alerts
-- `CalendarDataContext` - Calendar events and data
-- `CalendarUIContext` - Calendar view state and filters
+API routes call `getRequiredSession`, `getRequiredAdminOrTeacherSession` or `getRequiredAdminSession` (`src/lib/security/serverAuth.js`), which re-check the current account.
 
-**Custom Hooks** encapsulate logic:
-- `useAuthSession` - Session management
-- `useAlert` - Alert dispatching
-- `useCalendarStrategy` - Calendar operations by role
-- `useModalActionStrategy` - Modal CRUD operations
+In development and test builds, the login page also offers passwordless development accounts from `src/lib/security/testUsers.js`.
 
-### 3. Data Layer
+### Middleware
 
-**Firestore Collections:**
-- `users` - User profiles and roles
-- `shifts` - Calendar events (tutoring/coaching)
-- `classes` - Class definitions
-- `subjects` - Subject definitions
-- `timesheets` - Uploaded timesheet templates
-- `emailQueue` - Notification queue
+`src/middleware.js`:
 
-**Firestore Operations:**
-- Client-side: Read-only for most users
-- Server-side: Admin SDK for privileged operations
-- Real-time listeners for dashboard updates
+- Applies the Upstash rate limits outside development (per account when signed in, otherwise per address)
+- Adds a nonce-based Content Security Policy
+- Redirects requests without a valid session to `/login`, except `/`, `/login`, `/maintenance` and `/api/auth/*`
+- Restricts routes by role:
 
-### 4. Security
+| Route | Roles |
+|-------|-------|
+| `/userRoles`, `/admin` | admin |
+| `/classes` | admin, teacher |
+| `/tutorHours` | admin, teacher, tutor, coach |
 
-**App Check with reCAPTCHA:**
-- Protects Firestore from unauthorized access
-- Validates client requests
+---
 
-**Firestore Security Rules:**
-- Role-based read/write permissions
-- Teacher-only write access
-- Student read-only access
+## Provider Tree
 
-**Middleware Authorization:**
-- JWT token validation
-- Route-level role checks
-- Automatic redirect for unauthorized access
+```
+RootLayout (src/app/layout.jsx)
+├── VersionGuard                                  # Reloads when /version.json changes
+└── AppSessionContextProvider
+    └── SessionProvider (NextAuth)
+        └── AuthContextProvider                   # Firebase sign-in, active role
+            └── RequestNotificationsProvider
+                └── AppDataContextProvider        # Firestore listeners and reference data
+                    └── AppLayout                 # Sidebar and phone navigation
+                        └── AlertContextProvider
+                            └── page
+```
+
+On public routes (`/`, `/login`, `/maintenance`) `AuthContextProvider` renders the page directly, without the data providers or layout. The calendar page adds `CalendarUIContextProvider` for view state and filters.
+
+`src/lib/patterns/calendarStrategy.js` defines one strategy per role: which Firestore queries to run, what can be edited or dragged, and which filters show. Teachers use the admin strategy and coaches use the tutor strategy. Components reach it through `useCalendarStrategy` and `useModalActionStrategy`.
+
+---
+
+## Data Layer
+
+### Writes go through the scheduling service
+
+All calendar changes are sent as `POST /api/scheduling` (`src/firestore/schedulingClient.js`). The route calls `scheduleMutation` in `src/lib/scheduling/service.js`, which runs one Admin SDK transaction per change. It:
+
+- Checks the caller's roles and ownership, request state, tutor role and eligibility, and booking conflicts
+- Increments per-tutor and per-student counters in `tutorBookingGuards` so concurrent bookings for the same people conflict
+- Rejects stale edits using each event's `revision`
+- Records each `operationId` in `schedulingOperations`, so a retried request returns the first result
+- Writes in-app notices to `bookingNotifications` in the same transaction
+
+Actions are `create`, `update`, `delete`, `complete`, `detach`, `exception`, `until`, `approve` and `deny`, on `shifts`, `studentEventRequests` or `tutorAvailabilities`.
+
+- **Admins and teachers** can manage all events and decide requests.
+- **Tutors and coaches** can manage their own availability and set the completion status of shifts they are assigned to.
+- **Students** can create and edit their own pending requests.
+
+### Booking flows
+
+- **Student request:** `StudentEventForm` creates a pending `studentEventRequests` document. The service requires one eligible tutor, a future start and tutor availability for the whole session. Students load bookable slots from `GET /api/availability`.
+- **Approval:** the Pending Approvals card and the event form call the `approve` action. The service accepts a request until 15 minutes after its start. In one transaction it:
+    - creates `shifts/approved-{requestId}`
+    - removes the request
+    - denies overlapping pending requests
+    - records notices for the students
+
+  The browser then queues the tutor email and creates the Teams meeting.
+- **Teacher events:** `EventForm` and calendar drag, resize and duplicate (`src/utils/calendarEvent.js`) create and edit `shifts`. Recurring events are `weekly` (2 to 10 occurrences) or `fortnightly` (2 to 5 occurrences). They are stored once and expanded when read. A single occurrence is changed with `exception`, `detach` or `until`.
+- **Availability:** `TutorAvailabilityForm` writes `tutorAvailabilities` for the signed-in tutor or coach.
+- **Hours:** `src/lib/scheduling/hours.js` is the one calculation used by Tutor Hours, the dashboard and exports. For completed hours and exports it counts completed, approved events and deducts breaks (30 minutes over 3 hours, 1 hour over 6 hours). It warns when Work is under 3 hours or Coaching under 2 hours. `POST /api/timesheet` produces one Word timesheet per week, zipped for several weeks. It fills the template uploaded for that tutor in **Manage Users**.
+
+The plan and checks behind these rules are in [work-bookings-and-hours-implementation-plan.md](work-bookings-and-hours-implementation-plan.md) and [work-bookings-and-hours-verification.md](work-bookings-and-hours-verification.md).
+
+### Reads
+
+Calendar data is read in the browser with Firestore listeners (`src/firestore/firestoreFetch.js`), limited by the role's strategy. One-off events are also limited to the visible date range. Directory data (tutors, classes, student search, eligibility) comes from API routes backed by the shared cache.
+
+### Collections
+
+| Collection | Contents |
+|------------|----------|
+| `users` | Profiles: name, `defaultRole`, `userRoles`, `authVersion`, `disabled`, tutor subject coverage, notification settings |
+| `revokedAccounts` | Accounts whose access was revoked |
+| `shifts` | Calendar events (Work and Coaching), including approved student sessions and recurring series |
+| `studentEventRequests` | Student session requests (pending, denied) |
+| `tutorAvailabilities` | Tutor and coach availability |
+| `tutorBookingGuards` | Transaction guards for the scheduling service |
+| `schedulingOperations` | Results of completed scheduling operations, by operation ID |
+| `bookingNotifications` | In-app booking notices for one recipient |
+| `bookingNotificationState` | When each user last acknowledged their notices |
+| `emailNotifications` | Queued tutor allocation and time-change emails, keyed by shift ID |
+| `calendarFeedSecrets` | Per-user iCalendar feed tokens |
+| `timesheets` | Uploaded Word timesheet templates |
+| `canvasCourseWhitelist` | Canvas courses chosen for sync |
+| `canvasCourses`, `canvasUsers`, `canvasEnrollments` | Synced Canvas data |
+| `canvasSyncLog`, `canvasSyncState` | Canvas sync history and lock |
+| `studentTutorEligibility` | Each student's eligible tutors, derived from Canvas enrolments and tutor coverage |
+
+### Firestore security rules
+
+| File | Used for |
+|------|----------|
+| `firebase/firestore.rules` | Strict rules. Roles are read from the `users` document, and calendar collections cannot be written by clients. |
+| `firebase/firestore.compat.rules` | Compatibility stage used during the scheduling migration |
+| `firebase/firestore.emulator.rules` | Local development emulator only. Allows all reads and writes. |
+
+CI publishes either the compatibility or the strict stage after a successful `main` run. Stage selection, release ordering and rollback are described in [firestore-rules-deployment.md](firestore-rules-deployment.md). The workflow publishes rules only; `firebase/firestore.indexes.json` is not deployed by it.
 
 ---
 
 ## API Routes
 
-### Authentication
-- `POST /api/auth/signin` - Microsoft OAuth login
-- `POST /api/auth/signout` - Logout
-
-### Calendar
-- `POST /api/calendar` - CRUD operations for events
-- `GET /api/calendar/feed` - iCalendar feed export
-
-### Email
-- `POST /api/send-emails/[action]` - Send notifications
-
-### Timesheet
-- `POST /api/timesheet` - Generate timesheet document
-- `GET /api/download-template` - Download timesheet templates
+| Route | Method | Access | Purpose |
+|-------|--------|--------|---------|
+| `/api/auth/[...nextauth]` | GET, POST | Public | NextAuth |
+| `/api/scheduling` | POST | Signed in | All calendar writes |
+| `/api/availability` | GET | Signed in | Bookable tutor slots for a date range |
+| `/api/students` | GET | Student, teacher, admin | Student name/email search |
+| `/api/reference/tutors` | GET | Signed in | Tutor and coach directory |
+| `/api/reference/eligibility` | GET | Signed in | The caller's tutor eligibility |
+| `/api/reference/classes` | GET | Admin, teacher | Canvas class directory |
+| `/api/users` | GET, POST, DELETE | Admin | List, create, update and delete accounts |
+| `/api/microsoft?action=` | POST | Signed in | Microsoft Graph proxy for Teams meetings |
+| `/api/send-emails` | POST | Admin | Send the caller's queued tutor emails through Microsoft Graph |
+| `/api/calendar` | GET | Signed in | Return the caller's iCalendar feed link |
+| `/api/calendar/feed` | GET | Signed in, feed token | iCalendar feed of the user's shifts |
+| `/api/timesheet` | POST | Admin, teacher | Generate Word timesheets |
+| `/api/download-template` | GET | Admin | Download the blank timesheet template |
+| `/api/canvas/whitelist` | GET, POST | Admin | List or add synced Canvas courses |
+| `/api/canvas/whitelist/[courseId]` | DELETE | Admin | Remove a course and its synced data |
+| `/api/canvas/whitelist/available` | GET | Admin | Current-year courses from Canvas |
+| `/api/canvas/sync/trigger` | POST | Admin | Run a full Canvas sync |
+| `/api/canvas/sync/status` | GET | Admin | Sync state and recent runs |
+| `/api/canvas/tutor-eligibility/rebuild` | POST | Admin | Rebuild `studentTutorEligibility` |
+| `/api/admin/cache-status` | GET | Admin | Shared cache health |
+| `/api/telemetry/reads` | POST | Signed in, same-site | Log browser Firestore read counts |
 
 ---
 
-## Testing Strategy
+## Integrations
 
-### Unit Tests
-```bash
-npm run test
-```
-Tests components, hooks, and utilities in isolation.
+### Microsoft Graph and Teams
 
-### Firebase Tests
-```bash
-npm run test:firebase
-```
-Tests Firestore security rules using Firebase emulator.
+NextAuth requests the `Calendars.ReadWrite` and `Mail.Send` scopes and keeps the Microsoft tokens in the session JWT (`src/lib/microsoft/tokenUtils.js` refreshes them). For events with a Teams meeting, the browser calls `/api/microsoft` (`src/utils/msTeams.js`) after the event is saved to create, update or delete the meeting. It then saves the meeting IDs back to the event through `/api/scheduling`.
 
-### All Tests
-```bash
-npm run test:all
-```
-Runs both unit and Firebase tests.
+In development and test, `/api/microsoft` uses a mock token instead of the user's Microsoft token.
 
-### Coverage Report
-```bash
-npm run test:coverage
-```
-Generates code coverage report.
+### Email
 
-> [!TIP]
-> Always use the Firebase emulator for local development:
-> ```bash
-> npm run dev
-> ```
+Creating an event, changing its times or approving a request queues an `emailNotifications` document for the assigned tutors. An admin sends the queue from the dashboard (**Email Shift Notifications**). `/api/send-emails` sends one email per tutor from the admin's mailbox through Graph, and keeps any notification that failed so it can be retried.
+
+### Canvas
+
+Admins choose courses in **Canvas Admin** (`/admin/canvas`) and run the sync manually. `src/lib/canvas/canvasSync.js` stores courses, users and enrolments. `src/lib/canvas/tutorEligibility.js` then rebuilds `studentTutorEligibility` by matching students' courses with the subject coverage set for each tutor in **Manage Users**.
+
+### Shared cache and rate limiting
+
+`src/lib/cache/sharedCache.js` is a read-through cache in Redis (Upstash, configured by `KV_REST_API_URL` and `KV_REST_API_TOKEN`), with a short in-process layer. Entry groups (`accounts`, `availability`, `canvas`) are invalidated when the underlying data changes. Without Redis configured, reads go straight to Firestore. `TALLOC_DISABLE_CACHE=1` turns the cache off, and it is off under Jest unless a test opts in.
+
+The same Redis store holds the middleware rate limits and the per-account limit in `/api/availability`.
+
+### Other
+
+- **App Check:** in non-development browsers, Firebase App Check uses reCAPTCHA v3 when `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` is set.
+- **Telemetry:** server and browser Firestore read counts are logged as `[firestore-reads]` lines (`src/lib/telemetry`). Set `FIRESTORE_READ_LOGGING=off` to disable server logging.
+- **Version check:** `scripts/generateBuildVersion.js` writes `public/version.json` at build time, and `VersionGuard` reloads open tabs when it changes.
+- **Installable app:** `src/app/manifest.js` provides the web app manifest.
+
+---
+
+## Testing
+
+| Layer | Location | Command | Runs against |
+|-------|----------|---------|--------------|
+| Unit | `tests/unit` | `npm run test` | Jest (jsdom) |
+| Rules and transactions | `tests/firebase` | `npm run test:firebase` | Firestore emulator |
+| Browser | `tests/e2e` | `npm run test:e2e` | Playwright, `next dev` and the emulators (project `demo-talloc`) |
+| Work bookings and hours | `tests/e2e/work-bookings-hours.test.js` | `npm run test:e2e:work-hours` | Playwright with separate emulator ports and the strict rules |
+| Regression comparison | `tests/regression` | `npm run test:regression-comparison -- <commit>` | Two isolated builds on synthetic `demo-talloc-compare-*` projects |
+
+On every pull request and push to `main`, CI (`.github/workflows/pipeline.yml`) runs a production dependency audit, lint, unit, Firebase and both Playwright suites. CodeQL and a security review workflow also run on pull requests.
 
 ---
 
 ## Development Scripts
 
-| Script | Command | Description |
-|--------|---------|-------------|
-| **dev** | `npm run dev` | Start development server with Firebase emulator |
-| **build** | `npm run build` | Production build (generates build version) |
-| **start** | `npm start` | Start production server |
-| **lint** | `npm run lint` | Run ESLint |
-| **test** | `npm test` | Run unit tests |
-| **test:firebase** | `npm run test:firebase` | Run Firestore security rules tests |
-| **test:all** | `npm run test:all` | Run all tests |
-| **test:watch** | `npm run test:watch` | Run tests in watch mode |
-| **test:coverage** | `npm run test:coverage` | Generate coverage report |
+| Script | Description |
+|--------|-------------|
+| `npm run dev` | Next.js dev server (connects to the Firebase emulators) |
+| `npm run dev:emulator` | Start the emulators and the dev server together (`devEmulator.sh`) |
+| `npm run build` | Write `public/version.json` and build for production |
+| `npm start` | Start the production server |
+| `npm run lint` | ESLint |
+| `npm test` | Jest unit tests |
+| `npm run test:firebase` | Firestore emulator tests |
+| `npm run test:e2e` / `test:e2e:ui` | Playwright browser tests (headless / UI mode) |
+| `npm run test:e2e:work-hours` | Work bookings and hours browser tests |
+| `npm run test:all` | Unit, Firebase and e2e tests |
+| `npm run test:watch` / `test:coverage` | Jest watch mode / coverage |
+| `npm run test:regression-comparison` | Compare a baseline commit with `HEAD` |
+| `npm run ui:build` | Rebuild `src/components/untitled/styles/generated.css` |
 
----
-
-## Key Features
-
-### Role-Based Access Control (RBAC)
-
-**Teacher Role:**
-- Manage users and roles
-- Create/edit/delete calendar events
-- Manage classes and subjects
-- View all tutor hours
-- Generate timesheets
-- Send email notifications
-
-**Tutor Role:**
-- View calendar (read-only)
-- View personal hours summary
-- Confirm shift attendance
-- Request new shifts (requires approval)
-
-**Student Role:**
-- View calendar (read-only)
-- Request tutoring sessions (requires approval)
-- View personal upcoming sessions
-
-### Calendar System
-
-- **Multiple views:** Month, week, day, agenda
-- **Event types:** Tutoring, coaching, other
-- **Confirmation system:** Tutors confirm attendance
-- **Approval workflow:** Student-created events require teacher approval
-- **iCalendar export:** Subscribe to calendar in external apps
-
-### Timesheet Generation
-
-- Automatic calculation of hours worked
-- Break time calculation (3-6 hours = 30 min, 6+ hours = 1 hour)
-- Export to Word document format
-- Separate templates for tutors and coaches
-- Excluded short shifts notification
-
-### Email Notifications
-
-- Queue-based system
-- Manual trigger (button-based)
-- Sends to selected or all users
-- Notification preferences per user
+The README explains how local runs choose between the emulators and a real Firebase project.
 
 ---
 
 ## Environment Variables
 
-> [!IMPORTANT]
-> Required environment variables for the application:
+Names only. Values are kept in Vercel and local env files, never in the repository.
 
-```bash
-# NextAuth
-NEXTAUTH_URL=https://talloc.kings.edu.au
-NEXTAUTH_SECRET=<secret>
+| Variable | Used for |
+|----------|----------|
+| `NEXTAUTH_URL`, `NEXTAUTH_SECRET` | NextAuth |
+| `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET`, `AZURE_AD_TENANT_ID` | Microsoft sign-in and Graph token refresh |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase browser config |
+| `FIREBASE_SERVICE_ACCOUNT_KEY` | Base64-encoded service account JSON for the Admin SDK (required outside development and test) |
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | App Check |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Redis cache and rate limits |
+| `CANVAS_API_URL`, `CANVAS_API_TOKEN` | Canvas API |
+| `NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST`, `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` | Optional emulator hosts in development |
+| `FIRESTORE_READ_LOGGING` | Optional; `off` disables server read logging |
+| `TALLOC_DISABLE_CACHE` | Optional; `1` disables the shared cache (used by e2e tests) |
 
-# Microsoft OAuth
-MS_CLIENT_ID=<client-id>
-MS_CLIENT_SECRET=<client-secret>
-
-# Firebase Client (Public)
-NEXT_PUBLIC_FIREBASE_API_KEY=<api-key>
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=<auth-domain>
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=<project-id>
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=<bucket>
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=<sender-id>
-NEXT_PUBLIC_FIREBASE_APP_ID=<app-id>
-
-# Firebase Admin (Server-side)
-FIREBASE_SERVICE_ACCOUNT_KEY=<base64-encoded-json>
-
-# Google Calendar API
-GOOGLE_SERVICE_ACCOUNT_EMAIL=<service-account-email>
-GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY=<private-key>
-GOOGLE_CALENDAR_ID=<calendar-id>
-```
+The rules deployment workflow's GitHub variables are listed in [firestore-rules-deployment.md](firestore-rules-deployment.md).
 
 ---
 
 ## Maintenance Mode
 
-The application supports a maintenance mode that can be toggled in `src/middleware.js`:
+Maintenance mode is a constant in `src/middleware.js`:
 
 ```javascript
 const MAINTENANCE_MODE = false; // Set to true to enable
 ```
 
-When enabled, all users are redirected to `/maintenance` page.
-
----
-
-## Performance Considerations
-
-**Image Optimization:**
-- Client-side compression before upload
-- Reduces bandwidth and storage costs
-
-**Code Splitting:**
-- Next.js automatic code splitting
-- Dynamic imports for heavy components
-
-**Caching:**
-- Next.js automatic static optimization
-- Vercel edge caching for static assets
-
-**Database Optimization:**
-- Indexed queries for fast lookups
-- Pagination for large datasets
-- Real-time listeners only where needed
-
----
-
-## Future Improvements
-
-Potential areas for enhancement:
-
-1. **Migrate to Firestore v2 modular SDK** for better tree-shaking
-2. **Implement service workers** for offline support
-3. **Add real-time notifications** with Firebase Cloud Messaging
-4. **Enhance test coverage** (current target: 80%+)
-5. **Add E2E tests** with Playwright or Cypress
-6. **Implement analytics** with Firebase Analytics
-7. **Add performance monitoring** with Firebase Performance
+When enabled, all users are redirected to `/maintenance`. Changing it requires a deployment.
 
 ---
 
