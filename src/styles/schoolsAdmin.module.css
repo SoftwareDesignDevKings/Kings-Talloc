@@ -63,7 +63,6 @@
 .preview .hint { margin: 0; }
 .fieldRow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
 .grow { flex: 1 1 240px; min-width: 0; }
-.yearField { flex: 0 0 120px; }
 .yearSelect { flex: 0 1 180px; min-width: 150px; }
 .fieldLabel { display: block; margin-bottom: 6px; font-size: .875rem; font-weight: 500; color: var(--uui-color-text-secondary); }
 .fieldset { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--uui-color-border-secondary); }
@@ -84,6 +83,10 @@
 .periodRow { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 8px; max-width: 640px; }
 /* After the first row the labels act as column headings, so only screen readers need them. */
 .periodRow + .periodRow [data-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.buttonRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.buttonRow .hint { margin: 0; }
+/* An empty live note stays in place for screen readers but takes no room. */
+.fieldset > .hint:empty { margin: -12px 0 0; }
 .formError { margin: 0; color: var(--uui-color-text-error-primary); font-size: .875rem; font-weight: 500; }
 .inlineState { font-size: .875rem; color: var(--uui-color-text-error-primary); }
 .result { padding: 12px 16px; border-radius: 8px; background: var(--uui-color-bg-secondary); font-size: .875rem; }
