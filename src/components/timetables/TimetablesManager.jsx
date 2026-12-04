@@ -236,7 +236,6 @@ const TimetablesManager = () => {
         <div className={shared.container}>
             <header className={shared.header}>
                 <h2>Timetables</h2>
-                <p>Each student&apos;s Week A and Week B periods, so free periods can be matched with tutors. Periods that are not entered are never treated as free.</p>
             </header>
             <TableCard.Root className={shared.tableCard}>
                 <div className={styles.filters}>

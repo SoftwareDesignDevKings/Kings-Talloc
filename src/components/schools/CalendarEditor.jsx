@@ -58,7 +58,6 @@ const CalendarEditor = ({ calendar, onSave, onCancel }) => {
         <form className={styles.editor} onSubmit={submit} aria-labelledby="calendarEditorHeading" noValidate>
             <div className={styles.editorHeader}>
                 <h3 id="calendarEditorHeading">{calendar ? `Edit ${calendar.name}` : 'New term calendar'}</h3>
-                <p className={styles.hint}>Several schools can share one calendar. Leave a term blank until its dates are known.</p>
             </div>
             <div className={styles.fieldRow}>
                 <Input label="Calendar name" size="md" value={name} onChange={setName} maxLength={120} isRequired hideRequiredIndicator
