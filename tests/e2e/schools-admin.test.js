@@ -60,7 +60,9 @@ test.describe('Schools & Terms @teacherAdmin', () => {
         const schoolRow = page.getByRole('row').filter({ hasText: schoolName });
         await expect(schoolRow).toContainText(`Week ${letter}`);
         await expect(schoolRow).toContainText(`Term 1, week ${week}`);
-        await expect(schoolRow).toContainText('1 period');
+        // One term entered and nobody linked yet; bell times and the closed day are in.
+        await expect(schoolRow.getByRole('cell').nth(4)).toContainText('To do');
+        await expect(schoolRow.getByRole('cell').nth(4)).toContainText('Terms missing · No students');
 
         await page.getByRole('tab', { name: /^Term calendars/ }).click();
         await confirmAction(page, /Delete the term calendar/, () => calendarRow.getByRole('button', { name: `Delete ${calendarName}` }).click());
@@ -79,6 +81,8 @@ test.describe('Schools & Terms @teacherAdmin', () => {
         await expect(page.getByText('not-signed-in@example.edu')).toBeVisible();
 
         await page.getByRole('tab', { name: /^Schools/ }).click();
-        await expect(schoolRow.getByRole('cell').nth(4)).toContainText('1');
+        await expect(schoolRow.getByRole('cell').nth(3)).toContainText('1');
+        // The linked student has no timetable yet.
+        await expect(schoolRow.getByRole('cell').nth(4)).toContainText('Terms missing · 1 timetable');
     });
 });
