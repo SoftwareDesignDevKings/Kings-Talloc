@@ -100,8 +100,8 @@ const tutorSources = (email, availability, bookings) => [
  *   through availableIntervals, so unset periods are never free, drafts give
  *   nothing and stale periods are skipped and reported.
  * - `bookings`: saved sessions (recurring ones already expanded). Any approved
- *   session listing a student overlapping a period makes them busy; one that ends
- *   exactly as the period starts does not.
+ *   session listing a student, as a student or as staff, overlapping a period makes
+ *   them busy; one that ends exactly as the period starts does not.
  * - `pendingRequests`: students' pending requests. They do not block, but booking
  *   over one declines it, so it is reported.
  * - `tutors`: [{ email, name }]; `availability`: tutorAvailabilities. A tutor is
@@ -131,13 +131,15 @@ export function findFreeTime({
         return {
             ...student, email, confirmed, ...timetableState(own, schoolDays), stale,
             intervals: new Map(found.flatMap(item => item.intervals).map(interval => [slotId(interval.date, interval.period), interval])),
-            busy: approved.filter(item => studentEmails(item).includes(email)),
+            // Busy in any role: a student who is also staff on a session is not free then either.
+            busy: approved.filter(item => studentEmails(item).includes(email) || staffEmails(item).includes(email)),
             pending: pendingRequests.filter(item => studentEmails(item).includes(email)),
         };
     });
 
     // Each tutor's bookable time this week, worked out once.
-    const tutorFree = new Map(tutors.map(tutor => [emailOf(tutor.email), bookableIntervals(tutor.email, availability, bookings)]));
+    // A peer tutor in their own approved session as a student is busy then too.
+    const tutorFree = new Map(tutors.map(tutor => [emailOf(tutor.email), bookableIntervals(tutor.email, availability, bookings, { students: [tutor.email] })]));
     const tutorDays = {};
     tutorFree.forEach((intervals, email) => intervals.forEach(interval => {
         const date = DateTime.fromJSDate(interval.start, { zone: SYDNEY_ZONE }).toISODate();

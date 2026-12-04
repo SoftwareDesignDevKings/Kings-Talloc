@@ -225,6 +225,38 @@ test('a week outside term, or more students than the cap, skips the schedule rea
     expect(mockReads).toEqual([]);
 });
 
+test('the answer also carries a suggested plan and its name-free facts, and the smallest group can be raised', async () => {
+    const body = await (await get(QUERY)).json();
+    // Ben already has an approved session this week (Physics), so only Ana is suggested.
+    expect(body.plan).toEqual({
+        minGroup: 1, truncated: false,
+        proposals: [expect.objectContaining({ slotId: '2027-02-08|period 1', tutor: { email: 'una@kings.test', name: 'Una Tutor' }, students: [{ email: 'ana@school.test', name: 'Ana' }], warnings: [] })],
+        unplaced: [{ email: 'ben@school.test', name: 'Ben', reason: 'bookedThisWeek' }, { email: 'cat@school.test', name: 'Cat', reason: 'noTimetable' }],
+        reasons: { bookedThisWeek: 1, noTimetable: 1, noFreePeriod: 0, noTutor: 0, groupTooSmall: 0, planFull: 0 },
+    });
+    expect(body.facts).toMatchObject({ school: 'Partner High', students: 3, studentsWithoutTimetable: 1, smallestGroup: 1,
+        proposals: [{ day: 'Monday', period: 'Period 1', startTime: '08:40', endTime: '09:40', studentCount: 1, tutorNumber: 1 }] });
+    expect(JSON.stringify(body.facts)).not.toMatch(/@|Ana|Ben|Cat|Una/);
+    // A key of the facts, so a summary can tell when the page is out of date: the same for the same figures only.
+    expect(body.factsKey).toMatch(/^[0-9a-f]{64}$/);
+    expect((await (await get(QUERY)).json()).factsKey).toBe(body.factsKey);
+    expect((await (await get(`${QUERY}&classId=101`)).json()).facts.filters).toEqual({ yearLevel: null, oneClass: true, countsAsFree: 'study and tutored periods' });
+
+    const raised = await (await get(`${QUERY}&minGroup=2`)).json();
+    expect(raised.plan).toMatchObject({ minGroup: 2, proposals: [] });
+    expect(raised.plan.unplaced.find(item => item.email === 'ana@school.test').reason).toBe('groupTooSmall');
+    expect(raised.factsKey).not.toBe(body.factsKey);
+    // The rest of the answer does not depend on the smallest group.
+    expect(raised.slots).toEqual(body.slots);
+    expect((await get(`${QUERY}&minGroup=4`)).status).toBe(400);
+});
+
+test('a week with nothing to compare still answers with an empty plan', async () => {
+    const holiday = await (await get('schoolId=partner&week=2027-04-14')).json();
+    expect(holiday.plan).toMatchObject({ proposals: [], unplaced: [] });
+    expect(holiday.facts).toMatchObject({ students: 0, proposals: [] });
+});
+
 test('a failed read is reported calmly without details', async () => {
     readAvailability.mockRejectedValue(new Error('Availability result needs a smaller date range.'));
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});

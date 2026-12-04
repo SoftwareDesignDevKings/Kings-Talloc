@@ -11,7 +11,9 @@ import { TableCard } from '@/components/untitled/table-card';
 import { SYDNEY_ZONE } from '@/lib/scheduling/eventRules';
 import { WEEKDAYS, YEAR_LEVELS } from '@/lib/schools/schoolCalendar';
 import { FINDER_LIMITS, defaultFinderWeek, finderWeek } from '@/lib/schools/freeTimeFinder';
+import { PLAN_LIMITS } from '@/lib/schools/finderPlan';
 import FinderGrid, { gridHint } from './FinderGrid';
+import FinderPlan from './FinderPlan';
 import SlotDetail from './SlotDetail';
 import { DAY_NAMES, DAY_SHORT, MISSING_TEXT, count, describeWeek, shortDate, weekProblem, weekRange, weekdayShort } from './finderFormat';
 import shared from '@/styles/schoolsAdmin.module.css';
@@ -55,6 +57,8 @@ const FreeTimeFinder = () => {
     const [yearKey, setYearKey] = useState(ALL);
     const [classKey, setClassKey] = useState(ALL);
     const [freeKey, setFreeKey] = useState('both');
+    const [minGroup, setMinGroup] = useState(PLAN_LIMITS.minGroup.default);
+    const [planNotice, setPlanNotice] = useState('');
     // The answer is kept with the exact filters it was asked for, so it is never shown under others.
     const [result, setResult] = useState(null);
     const [classOptions, setClassOptions] = useState({ schoolId: null, classes: [] });
@@ -65,6 +69,7 @@ const FreeTimeFinder = () => {
     const [compact, setCompact] = useState(false);
     const [booking, setBooking] = useState(null);
     const detailHeading = useRef(null);
+    const planHeading = useRef(null);
     const resultsRef = useRef(null);
     const focusDetail = useRef(false);
     const afterBooking = useRef(false);
@@ -82,10 +87,13 @@ const FreeTimeFinder = () => {
     }, []);
     useEffect(() => { loadDirectory(); }, [loadDirectory]);
 
-    const query = schoolKey ? new URLSearchParams({
+    const filters = schoolKey ? {
         schoolId: schoolKey, week: weekStart, free: freeKey,
         ...(yearKey !== ALL && { year: yearKey }), ...(classKey !== ALL && { classId: classKey }),
-    }).toString() : '';
+    } : null;
+    // The smallest group only changes the plan, so the grid stays while a new plan loads.
+    const baseQuery = filters ? new URLSearchParams(filters).toString() : '';
+    const query = filters ? new URLSearchParams({ ...filters, ...(minGroup !== PLAN_LIMITS.minGroup.default && { minGroup: String(minGroup) }) }).toString() : '';
     const load = useCallback(async () => {
         if (!query) return;
         // Each request has its own number, so an older answer (even to the same filters) never replaces a newer one.
@@ -95,22 +103,26 @@ const FreeTimeFinder = () => {
         try {
             const data = await read(`/api/finder?${query}`);
             if (id !== requestId.current) return;
-            setResult({ query, data });
+            setResult({ query, baseQuery, data });
             setClassOptions({ schoolId: data.school.id, classes: data.classes });
         } catch (failure) {
             if (id === requestId.current) { setResult(null); setError(failure.message); }
         } finally {
             if (id === requestId.current) setLoading(false);
         }
-    }, [query]);
+    }, [query, baseQuery]);
     useEffect(() => { load(); }, [load]);
+    // A note about booking a suggestion belongs to the filters it was made under.
+    useEffect(() => { setPlanNotice(''); }, [query]);
 
     const schools = directory?.schools || [];
     const school = schools.find(item => item.id === schoolKey) || null;
     const calendar = directory?.calendars.find(item => item.id === school?.calendarId) || null;
     // Worked out here as well, so the week label changes as soon as the week does.
     const week = useMemo(() => (school ? finderWeek(school, calendar, weekStart) : null), [school, calendar, weekStart]);
-    const current = result?.query === query ? result.data : null;
+    const current = result?.baseQuery === baseQuery ? result.data : null;
+    // The plan, unlike the grid, depends on the smallest group too.
+    const plan = result?.query === query ? current?.plan : null;
     const slots = useMemo(() => current?.slots || [], [current]);
     const total = current?.students.length || 0;
     const students = useMemo(() => new Map((current?.students || []).map(student => [student.email, student])), [current]);
@@ -140,12 +152,14 @@ const FreeTimeFinder = () => {
         detailHeading.current?.focus();
         detailHeading.current?.scrollIntoView?.({ block: 'nearest' });
     }, [selected]);
-    // After the form closes the page reads again; if the Book button went with it, keep focus on the period.
+    // After the form closes the page reads again; if the Book button went with it, keep focus on the
+    // period, or on the plan when the booking came from a suggestion.
     useEffect(() => {
         if (!afterBooking.current || loading) return;
+        const from = afterBooking.current;
         afterBooking.current = false;
         if (document.activeElement && document.activeElement !== document.body) return;
-        detailHeading.current?.focus();
+        (from === 'plan' ? planHeading : detailHeading).current?.focus();
     }, [current, loading]);
 
     const select = id => {
@@ -158,17 +172,33 @@ const FreeTimeFinder = () => {
     const changeSchool = key => { setSchoolKey(key); setClassKey(ALL); setSelectedId(null); };
     const changeWeek = next => { setWeekStart(next); setSelectedId(null); };
 
-    const openBooking = ({ slot, students: chosen, tutor }) => {
+    const openBooking = ({ slot, students: chosen, tutor }, from = 'slot') => {
         const className = classOptions.classes.find(item => item.id === classKey)?.label;
         setBooking({
             slot, students: chosen, tutor, tutors: current.tutors, tutorIntervals: current.tutorDays[tutor?.email]?.[slot.date] || [],
-            title: `Tutoring: ${className || current.school.name}`, weekStart: current.week.weekStart, weekEnd: current.week.weekEnd,
+            title: `Tutoring: ${className || current.school.name}`, weekStart: current.week.weekStart, weekEnd: current.week.weekEnd, from,
         });
     };
+    // A suggestion books just like its period: the same form, filled in with its students and tutor.
+    const bookProposal = proposal => {
+        const slot = slots.find(item => item.id === proposal.slotId);
+        if (!slot || loading) return;
+        // The plan may have been worked out a while ago: a period under way by now cannot be booked.
+        if (Date.now() >= Date.parse(proposal.start)) {
+            setPlanNotice(`${shortDate(proposal.date)}, ${proposal.period} has already started, so it can no longer be booked. The suggestions have been updated.`);
+            load();
+            return;
+        }
+        setPlanNotice('');
+        openBooking({
+            slot, students: proposal.students.map(item => students.get(item.email) || item),
+            tutor: slot.tutors.find(item => item.email === proposal.tutor.email) || proposal.tutor,
+        }, 'plan');
+    };
     const closeBooking = () => {
-        setBooking(null);
         // A saved booking changes who is free, so read again.
-        afterBooking.current = true;
+        afterBooking.current = booking?.from || 'slot';
+        setBooking(null);
         load();
     };
 
@@ -292,6 +322,10 @@ const FreeTimeFinder = () => {
                                 </> : <p className={shared.hint}>None of these students is free in any period still to come this week.</p>}
                             </div>
                         </div>
+                        {current.facts && <FinderPlan ref={planHeading} plan={plan} facts={current.facts} factsKey={current.factsKey} minGroup={minGroup} onMinGroup={setMinGroup}
+                            classLabel={classKey !== ALL ? classOptions.classes.find(item => item.id === classKey)?.label : null}
+                            onBook={bookProposal} loading={loading} notice={planNotice} onStale={load}
+                            filters={{ ...filters, minGroup: String(minGroup) }} resetKey={plan ? current : null} />}
                         {selected ? <SlotDetail ref={detailHeading} slot={selected} total={total} students={students} tutorDays={current.tutorDays} onBook={openBooking} />
                             : <p className={styles.notice}>Select a period for details.</p>}
                     </>}

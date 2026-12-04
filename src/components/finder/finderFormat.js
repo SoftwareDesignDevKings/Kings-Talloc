@@ -23,6 +23,16 @@ export const MISSING_TEXT = {
 
 export const LOCATION_TEXT = { onsite: 'onsite', remote: 'remote' };
 
+// Why a student is not in any suggested session, in plain words.
+export const UNPLACED_TEXT = {
+    bookedThisWeek: 'Already have a tutoring session this week',
+    noTimetable: 'No confirmed timetable for this week',
+    noFreePeriod: 'Not free in any period still to come this week',
+    noTutor: 'Free, but no eligible tutor is available for a whole period then',
+    groupTooSmall: 'Only fit a group smaller than the smallest group chosen',
+    planFull: 'Left out because the plan already has its full number of sessions',
+};
+
 /** 'HH:mm' in Sydney time for an instant. */
 export const sydneyTime = value => DateTime.fromISO(value, { zone: SYDNEY_ZONE, locale: 'en-AU' }).toFormat('HH:mm');
 /** 'Mon 8 Feb' for a 'YYYY-MM-DD' school date. */
