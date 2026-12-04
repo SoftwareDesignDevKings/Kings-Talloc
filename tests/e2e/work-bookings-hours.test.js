@@ -454,36 +454,25 @@ test.afterEach(async ({ page }, info) => {
 });
 
 
-test('booking updates read and acknowledge under compatible rules before calendar migration', async ({ page }) => {
-    const installRules = async file => {
-        const rulesEnv = await initializeTestEnvironment({ projectId: env.projectId, firestore: {
-            ...env.emulators.firestore, rules: readFileSync(file, 'utf8'),
-        } });
-        await rulesEnv.cleanup();
-    };
-    await installRules('firebase/firestore.compat.rules');
-    try {
-        const createdAt = new Date(Date.now() - 1000);
-        await db.collection('bookingNotifications').doc('own-compatible').set({
-            recipientEmail: student, kind: 'approved', title: 'Compatible session',
-            message: 'Your approved session is ready.', start: slot.toJSDate(), createdAt,
-        });
-        await db.collection('bookingNotifications').doc('foreign-compatible').set({
-            recipientEmail: tutor, kind: 'denied', title: 'Foreign session',
-            message: 'Another recipient only.', start: slot.toJSDate(), createdAt,
-        });
-        await signIn(page, 'Student');
-        const updates = page.getByLabel('Booking updates');
-        await expect(updates).toContainText('Your approved session is ready.');
-        await expect(updates).not.toContainText('Unable to refresh booking updates');
-        await expect(page.getByText('Another recipient only.')).toHaveCount(0);
-        await page.getByRole('button', { name: 'Dismiss updates', exact: true }).click();
-        await expect(updates).toHaveCount(0);
-        await expect.poll(async () => (await db.collection('bookingNotificationState').doc(student).get()).data()?.acknowledgedAt?.toMillis()).toBe(+createdAt);
-        expect((await db.collection('bookingNotificationState').doc(tutor).get()).exists).toBe(false);
-    } finally {
-        await installRules('firebase/firestore.rules');
-    }
+test('booking updates read and acknowledge under the production rules', async ({ page }) => {
+    const createdAt = new Date(Date.now() - 1000);
+    await db.collection('bookingNotifications').doc('own-notice').set({
+        recipientEmail: student, kind: 'approved', title: 'Approved session',
+        message: 'Your approved session is ready.', start: slot.toJSDate(), createdAt,
+    });
+    await db.collection('bookingNotifications').doc('foreign-notice').set({
+        recipientEmail: tutor, kind: 'denied', title: 'Foreign session',
+        message: 'Another recipient only.', start: slot.toJSDate(), createdAt,
+    });
+    await signIn(page, 'Student');
+    const updates = page.getByLabel('Booking updates');
+    await expect(updates).toContainText('Your approved session is ready.');
+    await expect(updates).not.toContainText('Unable to refresh booking updates');
+    await expect(page.getByText('Another recipient only.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Dismiss updates', exact: true }).click();
+    await expect(updates).toHaveCount(0);
+    await expect.poll(async () => (await db.collection('bookingNotificationState').doc(student).get()).data()?.acknowledgedAt?.toMillis()).toBe(+createdAt);
+    expect((await db.collection('bookingNotificationState').doc(tutor).get()).exists).toBe(false);
 });
 
 test('segmented date drafts cannot save stale values and nested popups fit a phone', async ({ page }) => {

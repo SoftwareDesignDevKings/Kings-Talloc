@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { DateTime } from 'luxon';
 import { seedShiftInEmulator } from './wrapperFunctions';
 
@@ -83,7 +84,7 @@ test.describe('phone calendar booking flow @studentOnly', () => {
         });
     });
     test.afterEach(async () => {
-        const response = await fetch(`${documents()}/shifts/${SHIFT_ID}`, { method: 'DELETE' });
+        const response = await emulatorFetch(`${documents()}/shifts/${SHIFT_ID}`, { method: 'DELETE' });
         if (!response.ok) throw new Error('Cannot remove phone layout fixture');
     });
 
