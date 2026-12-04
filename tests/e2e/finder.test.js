@@ -161,7 +161,7 @@ test.describe('Session Planner @teacherOnly', () => {
         const plan = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Suggested plan', exact: true }) });
         const suggestion = plan.getByRole('list', { name: 'Suggested sessions' }).getByRole('listitem').first();
         await expect(suggestion).toContainText('Suggested focus: Data Science (2 of 2), Networks (1 of 2)');
-        await expect(plan).toContainText('From Kings Track (Gradeo results). Shown to teachers and admins only.');
+        await expect(plan).toContainText('From Kings Track.');
         // The finder's filters only; the server works out the students.
         expect(focusRequests.at(-1)).toEqual({ schoolId: 'e2e-school', week: monday.toISODate(), free: 'both', minGroup: '1' });
 
@@ -175,7 +175,7 @@ test.describe('Session Planner @teacherOnly', () => {
         await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 
         // Nothing goes into the booking unless staff tick for it.
-        const choiceText = 'Add the suggested focus to the booking (the tutor and students will see it)';
+        const choiceText = 'Add to the booking (tutor and students will see it)';
         const choice = suggestion.getByRole('checkbox', { name: choiceText });
         await expect(choice).not.toBeChecked();
         await suggestion.getByRole('button', { name: /^Review and book/ }).click();

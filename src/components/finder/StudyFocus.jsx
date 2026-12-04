@@ -8,9 +8,9 @@ import { SYDNEY_ZONE } from '@/lib/scheduling/eventRules';
 import { focusDescription, sessionFocus, studentFocus } from '@/lib/schools/studyFocus';
 import styles from '@/styles/finder.module.css';
 
-export const FOCUS_SOURCE_TEXT = 'From Kings Track (Gradeo results). Shown to teachers and admins only.';
+export const FOCUS_SOURCE_TEXT = 'From Kings Track.';
 export const FOCUS_FAILED_TEXT = 'Study focus is unavailable right now.';
-export const FOCUS_CHOICE_TEXT = 'Add the suggested focus to the booking (the tutor and students will see it)';
+export const FOCUS_CHOICE_TEXT = 'Add to the booking (tutor and students will see it)';
 
 const resultDate = value => DateTime.fromISO(value, { zone: SYDNEY_ZONE, locale: 'en-AU' }).toFormat('d LLL yyyy');
 const topicLine = summary => summary.topics.map(item => `${item.topic} (${item.count} of ${item.of})`).join(', ');
@@ -73,7 +73,7 @@ export const SessionFocus = ({ proposal, focus, when, chosen, onChoose }) => {
         <div className={styles.focus}>
             <span>
                 <span className={styles.personMeta}>Suggested focus:</span>{' '}
-                {summary.topics.length ? topicLine(summary) : 'no Kings Track results for these students yet'}
+                {summary.topics.length ? topicLine(summary) : 'no results yet'}
             </span>
             <details className={styles.focusDetails}>
                 <summary>Show results by student<span className={styles.srOnly}>{`, ${when}`}</span></summary>

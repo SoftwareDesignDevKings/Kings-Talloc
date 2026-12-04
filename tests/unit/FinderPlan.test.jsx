@@ -4,6 +4,7 @@ import { findFreeTime, finderWeek } from '@/lib/schools/freeTimeFinder';
 import { buildPlan, planFacts, studentsBookedThisWeek } from '@/lib/schools/finderPlan';
 import FreeTimeFinder from '@/components/finder/FreeTimeFinder';
 import useStudyFocus from '@/components/finder/useStudyFocus';
+import { FOCUS_CHOICE_TEXT, FOCUS_SOURCE_TEXT } from '@/components/finder/StudyFocus';
 
 // As in FreeTimeFinder.test.jsx: plain controls, the real finder and plan behind a fake route.
 jest.mock('@untitledui/icons', () => new Proxy({}, { get: () => () => null }));
@@ -384,18 +385,18 @@ describe('study focus from Kings Track', () => {
         expect(link).toHaveAttribute('href', 'https://gradeo.example.test/q/1');
         expect(link).toHaveAttribute('target', '_blank');
         expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-        expect(planSection()).toHaveTextContent('From Kings Track (Gradeo results). Shown to teachers and admins only.');
+        expect(planSection()).toHaveTextContent(FOCUS_SOURCE_TEXT);
     });
 
     test('students with no results, or not in Kings Track, are listed plainly', async () => {
         focusReply = () => respond({ ...focusAnswer, students: { 'ana@school.test': { lastResultAt: null, topics: [] } }, unmatched: ['ben@school.test'] });
         await renderFinder();
-        await waitFor(() => expect(suggestion()).toHaveTextContent('Suggested focus: no Kings Track results for these students yet'));
+        await waitFor(() => expect(suggestion()).toHaveTextContent('Suggested focus: no results yet'));
         expect(suggestion()).toHaveTextContent('AnaNo results yet');
         expect(suggestion()).toHaveTextContent('BenNot found in Kings Track');
     });
 
-    const CHOICE = 'Add the suggested focus to the booking (the tutor and students will see it)';
+    const CHOICE = FOCUS_CHOICE_TEXT;
     const choice = () => within(suggestion()).queryByRole('checkbox', { name: CHOICE });
     const book = async () => {
         fireEvent.click(within(planSection()).getByRole('button', { name: /^Review and book/ }));
@@ -472,9 +473,9 @@ describe('study focus from Kings Track', () => {
     });
 
     test('a rate-limited answer shows the route\'s own message', async () => {
-        focusReply = () => respond({ code: 'rateLimited', message: 'Study focus has been asked for too often in the last hour.' }, 429);
+        focusReply = () => respond({ code: 'rateLimited', message: 'Too many study focus requests this hour. Try again later.' }, 429);
         await renderFinder();
-        expect(await within(planSection()).findByText('Study focus has been asked for too often in the last hour.')).toHaveAttribute('role', 'status');
+        expect(await within(planSection()).findByText('Too many study focus requests this hour. Try again later.')).toHaveAttribute('role', 'status');
         expect(within(planSection()).queryByText('Study focus is unavailable right now.')).not.toBeInTheDocument();
     });
 
