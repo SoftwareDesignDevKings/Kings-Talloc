@@ -16,7 +16,7 @@ const when = item => `${shortDate(item.date)}, ${item.period}`;
 
 export const STALE_TEXT = 'The figures have changed, so the page has been refreshed. Press Write a summary again.';
 // Only what planFacts sends: see finderPlan.js.
-export const SENT_TEXT = 'Written by Claude from these figures. Only counts, days, periods, times and the school\'s name are sent, never a student\'s, tutor\'s or class\'s name. Check the figures before acting.';
+export const SENT_TEXT = 'Written by Claude from the figures above. Check them before acting.';
 
 /**
  * Asks for a written summary only when staff press the button, with the key of the
@@ -65,7 +65,7 @@ const PlanSummary = ({ filters, factsKey, resetKey, onStale }) => {
                 <Button color="secondary" size="sm" isLoading={summary.state === 'loading'} showTextWhileLoading onPress={write}>
                     {summary.state === 'done' ? 'Write again' : 'Write a summary'}
                 </Button>
-                <span className={shared.hint}>Sends Claude only counts, days, periods, times and the school&apos;s name.</span>
+                <span className={shared.hint}>No names are sent.</span>
             </div>
             {/* Announces each change, including when the summary is ready below. */}
             <p className={summary.state === 'error' ? styles.planError : styles.planStatus} aria-live="polite" role="status">{status}</p>
@@ -121,10 +121,6 @@ const FinderPlan = forwardRef(({ plan, facts, factsKey, classLabel, minGroup, on
             <div className={styles.planHeader}>
                 <div>
                     <h3 id="planHeading" ref={headingRef} tabIndex={-1} className={styles.sectionTitle}>Suggested plan</h3>
-                    <p className={shared.hint}>
-                        Sessions that fit the most students, each with one tutor free for the whole period and eligible for everyone in it.
-                        Students who already have a session this week are left out. Nothing is booked until you save it in the event form.
-                    </p>
                 </div>
                 <RadioGroup aria-label="Smallest group" value={String(minGroup)} onChange={value => onMinGroup(Number(value))} orientation="horizontal" className={styles.planGroup}>
                     <span className={shared.fieldLabel} aria-hidden="true">Smallest group</span>
@@ -158,9 +154,9 @@ const FinderPlan = forwardRef(({ plan, facts, factsKey, classLabel, minGroup, on
                             </li>
                         ))}
                     </ol> : <p className={shared.hint}>
-                        {minGroup > 1 ? `No period fits a group of ${minGroup} or more with an eligible tutor. Try a smaller group.` : 'No session can be suggested for this week. See who is not placed and why.'}
+                        {minGroup > 1 ? `No period fits a group of ${minGroup} or more with an eligible tutor. Try a smaller group.` : 'No sessions to suggest this week.'}
                     </p>}
-                    {plan.truncated && <p className={shared.hint}>{`Showing the first ${PLAN_LIMITS.proposals} suggestions. Book some, and the rest are suggested after the page updates.`}</p>}
+                    {plan.truncated && <p className={shared.hint}>{`Showing the first ${PLAN_LIMITS.proposals}.`}</p>}
                 </div>
 
                 {groups.length > 0 && <div>

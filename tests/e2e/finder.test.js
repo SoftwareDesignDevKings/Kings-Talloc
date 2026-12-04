@@ -115,7 +115,7 @@ test.describe('Free Time Finder @teacherOnly', () => {
 
         await plan.getByRole('button', { name: 'Write a summary', exact: true }).click();
         const summary = plan.locator('section').filter({ has: page.getByRole('heading', { name: 'One session fits both students.' }) });
-        await expect(summary).toContainText('Written by Claude from these figures. Only counts, days, periods, times and the school\'s name are sent');
+        await expect(summary).toContainText('Written by Claude from the figures above.');
         await expect(plan.getByRole('status').filter({ hasText: 'Summary written.' })).toBeVisible();
         // The filters and the key of the figures on screen, as the server's GET gave it; nothing else.
         expect(summaryRequests).toEqual([{ schoolId: 'e2e-school', week: monday.toISODate(), free: 'both', minGroup: '1', factsKey: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
