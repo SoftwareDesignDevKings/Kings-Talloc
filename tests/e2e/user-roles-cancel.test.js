@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { seedUserInEmulator, seedCanvasCourseInEmulator } from './wrapperFunctions';
 import { readFile } from 'node:fs/promises';
 
@@ -23,7 +24,7 @@ const documents = () => {
 };
 
 const readUsers = async () => {
-    const response = await fetch(`${documents()}/users?pageSize=1000`);
+    const response = await emulatorFetch(`${documents()}/users?pageSize=1000`);
     if (!response.ok) throw new Error(`Cannot read user baseline: ${response.status}`);
     const body = await response.json();
     expect(body.nextPageToken).toBeUndefined();
@@ -49,6 +50,8 @@ const selectRole = async (page, dialog, key) => {
     await page.getByRole('option', { name: key[0].toUpperCase() + key.slice(1), exact: true }).click();
 };
 const settleSidebar = async page => {
+    // Phones use the bottom tab bar instead of the sidebar.
+    if (page.viewportSize().width < 768) return expect(page.locator('[style*="--sidebar-w"]')).toBeHidden();
     await expect.poll(() => page.locator('[style*="--sidebar-w"]').evaluate(el => {
         const target = parseFloat(el.style.getPropertyValue('--sidebar-w')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
         return Math.abs(el.getBoundingClientRect().width - target);
@@ -82,13 +85,13 @@ test.describe('Manage User Roles UI @teacherAdmin @tutorAdmin', () => {
     test.afterEach(async () => {
         // Remove only this suite's disposable fixtures; preserve all other records.
         for (const email of [fixtureEmail, extraRoleFixture.email, createdEmail]) {
-            const response = await fetch(`${documents()}/users/${email}`, { method: 'DELETE' });
+            const response = await emulatorFetch(`${documents()}/users/${email}`, { method: 'DELETE' });
             if (!response.ok) throw new Error(`Cannot remove UI fixture: ${response.status}`);
         }
-        const response = await fetch(`${documents()}/timesheets/${extraRoleFixture.email}`, { method: 'DELETE' });
+        const response = await emulatorFetch(`${documents()}/timesheets/${extraRoleFixture.email}`, { method: 'DELETE' });
         if (!response.ok) throw new Error(`Cannot remove timesheet UI fixture: ${response.status}`);
         for (const id of ['ui-coverage-one', 'ui-coverage-two']) {
-            const response = await fetch(`${documents()}/canvasCourses/${id}`, { method: 'DELETE' });
+            const response = await emulatorFetch(`${documents()}/canvasCourses/${id}`, { method: 'DELETE' });
             if (!response.ok) throw new Error(`Cannot remove coverage UI fixture: ${response.status}`);
         }
     });
@@ -347,8 +350,8 @@ test.describe('Manage User Roles UI @teacherAdmin @tutorAdmin', () => {
             await coverage.click(); await coverageSearch.fill(`UI Coverage ${label}`);
             const option = page.getByRole('option', { name: `UI Coverage ${label} (UI-${label.toUpperCase()})`, exact: true });
             await expect(option).toBeInViewport({ ratio: 1 });
-            // Portalled options must remain inside the active dialog overlay.
-            expect(await option.evaluate(el => !!el.closest('[data-untitled-modal-overlay]'))).toBe(true);
+            // On phones the options open in their own sheet above the dialog, clear of the keyboard.
+            expect(await option.evaluate(el => !!el.closest('[data-multi-select-sheet]'))).toBe(true);
             await option.click();
         }
         await expect(dialog.getByText('UI Coverage One (UI-ONE)', { exact: true })).toBeVisible();
@@ -489,7 +492,7 @@ test.describe('Manage User Roles UI @teacherAdmin @tutorAdmin', () => {
         const uploadBytes = Buffer.from('%PDF-1.4\nUI migration fixture\n%%EOF');
         await chooser.setFiles({ name: 'ui-check.pdf', mimeType: 'application/pdf', buffer: uploadBytes });
         const readTimesheet = async () => {
-            const response = await fetch(`${documents()}/timesheets/${extraRoleFixture.email}`);
+            const response = await emulatorFetch(`${documents()}/timesheets/${extraRoleFixture.email}`);
             return response.ok ? (await response.json()).fields : null;
         };
         await expect.poll(async () => (await readTimesheet())?.fileName?.stringValue).toBe('ui-check.pdf');

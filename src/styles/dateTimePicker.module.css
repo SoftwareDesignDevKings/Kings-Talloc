@@ -1,5 +1,5 @@
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.dateInput { min-width: 0; padding-right: 40px; min-height: 40px; white-space: nowrap; }
+.field .dateInput { min-width: 0; padding-right: 40px; min-height: 40px; white-space: nowrap; }
 .trigger[data-untitled-button] { position: absolute; right: 4px; padding: 6px; }
 .popover { z-index: 1080; width: min(328px, calc(100vw - 32px)); max-height: var(--available-height); border: 1px solid var(--uui-color-border-secondary); border-radius: 12px; background: var(--uui-color-bg-primary); box-shadow: var(--uui-shadow-xl); }
 .dialog { outline: none; display: flex; flex-direction: column; max-height: inherit; overflow: hidden; border-radius: inherit; }
@@ -17,3 +17,11 @@
 @keyframes appear { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes disappear { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .popover[data-entering], .popover[data-exiting] { animation: none; } }
+/* Touch screens: finger-sized date/time segments, picker button and calendar days. */
+@media (pointer: coarse) {
+    .dateInput { min-height: 44px; }
+    .dateInput [role="spinbutton"] { padding-block: 6px; padding-inline: 2px; }
+    .trigger[data-untitled-button] { right: 2px; width: 40px; height: 40px; justify-content: center; }
+    .calendar [role="columnheader"] > div, .calendar [data-untitled-calendar-cell] { height: 40px; }
+    .calendar [data-untitled-calendar-cell] > div { width: 36px; height: 36px; }
+}

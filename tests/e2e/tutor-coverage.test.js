@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { writeFile } from 'node:fs/promises';
 import { toFirestoreValue } from './wrapperFunctions';
 
@@ -15,7 +16,7 @@ const documents = () => {
     if (!project?.startsWith('demo-') || !/^(localhost|127\.0\.0\.1):\d+$/.test(host)) throw new Error('Coverage checks require local demo emulators.');
     return `http://${host}/v1/projects/${project}/databases/(default)/documents`;
 };
-const read = async path => { const response = await fetch(`${documents()}/${path}`); expect(response.ok).toBe(true); return response.json(); };
+const read = async path => { const response = await emulatorFetch(`${documents()}/${path}`); expect(response.ok).toBe(true); return response.json(); };
 const decode = value => {
     if ('mapValue' in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([key, item]) => [key, decode(item)]));
     if ('arrayValue' in value) return (value.arrayValue.values || []).map(decode);
@@ -48,6 +49,14 @@ const expectMenuBelow = async page => {
         return bounds.top >= field.bottom && bounds.bottom <= window.innerHeight - 7 && bounds.height >= 80;
     })).toBe(true);
 };
+// Phones open options in a sheet pinned to the top of the screen, clear of the on-screen keyboard.
+const expectSheetAtTop = async page => {
+    const sheet = page.locator('[data-multi-select-sheet] [role=dialog]');
+    await expect.poll(() => sheet.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        return bounds.top <= 16 && bounds.bottom <= window.innerHeight && bounds.height >= 80;
+    })).toBe(true);
+};
 const search = async (page, query) => {
     if (await trigger(page).count()) {
         await trigger(page).click();
@@ -67,7 +76,7 @@ test.describe('Tutor Class Coverage @teacherAdmin @tutorAdmin', () => {
     test.beforeEach(async ({ page }) => {
         const base = documents(); const prefix = new URL(base).pathname.replace('/v1/', '');
         const records = [[`users/${email}`, { email, name: 'Coverage Migration Check', defaultRole: 'tutor', role: 'tutor', userRoles: [], tutorCoverage: [archived], tutorCoverageKeys: [archived.key] }], ...courses.map(course => [`canvasCourses/${course.id}`, course])];
-        const response = await fetch(`${base}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: records.map(([path, data]) => ({ update: { name: `${prefix}/${path}`, fields: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, toFirestoreValue(value)])) } })) }) });
+        const response = await emulatorFetch(`${base}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: records.map(([path, data]) => ({ update: { name: `${prefix}/${path}`, fields: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, toFirestoreValue(value)])) } })) }) });
         expect(response.ok).toBe(true);
         // Saving is real; isolate the global rebuild endpoint from unrelated review records.
         await page.route('**/api/canvas/tutor-eligibility/rebuild', route => route.fulfill({ json: { status: 'success' } }));
@@ -76,7 +85,7 @@ test.describe('Tutor Class Coverage @teacherAdmin @tutorAdmin', () => {
     test.afterEach(async () => {
         const base = documents(); const prefix = new URL(base).pathname.replace('/v1/', '');
         const paths = [`users/${email}`, ...courses.map(course => `canvasCourses/${course.id}`)];
-        const response = await fetch(`${base}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: paths.map(path => ({ delete: `${prefix}/${path}` })) }) });
+        const response = await emulatorFetch(`${base}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: paths.map(path => ({ delete: `${prefix}/${path}` })) }) });
         expect(response.ok).toBe(true);
     });
     test('groups blueprint options once, preserves archived selections, saves complete coverage and cancels drafts', async ({ page }) => {
@@ -112,11 +121,11 @@ test.describe('Tutor Class Coverage @teacherAdmin @tutorAdmin', () => {
         const before = await read(`users/${email}`);
         await page.setViewportSize({ width: 320, height: 568 });
         await expectFooterGap(page);
-        await search(page, ''); await expectMenuBelow(page);
+        await search(page, ''); await expectSheetAtTop(page);
         await page.getByRole('searchbox', { name: 'Search Tutor Class Coverage', exact: true }).fill('Coverage Robotics');
         const option = page.getByRole('option', { name: 'Coverage Robotics (CRO)', exact: true });
         await expect(option).toBeInViewport({ ratio: 1 });
-        expect(await option.evaluate(el => !!el.closest('[data-untitled-modal-overlay]'))).toBe(true);
+        expect(await option.evaluate(el => !!el.closest('[data-multi-select-sheet]'))).toBe(true);
         await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
         await expect(dialog(page).getByText('Coverage Robotics (CRO)', { exact: true })).toBeVisible();
         await expectChipAlignment(page);

@@ -211,13 +211,39 @@ html .accordion {
     margin-right: 0;
 }
 
-.content-scroll-area { min-height: 0; }
+.content-scroll-area { min-height: 0; position: relative; }
 
 /* Let the Calendar filter tab meet the window edge, through the shell padding. */
 .calendar-content-area { margin-right: -1.5rem; }
 
 /* Keep card edges inside page scrollers, including fractional-pixel scroll limits. */
 .content-scroll-area > div > .overflow-y-auto { padding: 2px; }
+
+/* ─── Phone layout (<768px) ───────────────────────────────────────────── */
+/* !important so these win over the d-flex / uui:flex display utilities.  */
+
+@media (min-width: 768px) {
+    .mobile-only { display: none !important; }
+}
+
+@media (max-width: 767px) {
+    .desktop-only { display: none !important; }
+
+    /* Pin the app to the screen so iOS can't drag or bounce the whole page,
+       tab bar included. Only the content areas inside it scroll. */
+    html:has(.app-shell), html:has(.app-shell) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body { -webkit-tap-highlight-color: transparent; }
+    .app-shell { position: fixed; inset: 0; height: auto; }
+    .content-scroll-area, .content-scroll-area * { overscroll-behavior: contain; }
+
+    /* iOS zooms into text fields under 16px; keep them at 16px so focusing one doesn't zoom the app. */
+    input, select, textarea { font-size: max(16px, 1em) !important; }
+
+    .app-shell .app-content {
+        padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 16px calc(16px + env(safe-area-inset-left)) !important;
+    }
+    .calendar-content-area { margin: -16px; }
+}
 
 .table-text-sm td { font-size: 0.875rem; }
 
@@ -356,4 +382,11 @@ html .accordion {
 /* Modal dropdowns must sit above neighbouring accordion headers on hover/focus. */
 .modal .select__menu {
     z-index: 5;
+}
+
+/* Phone calendar: tighter padding and room under the grid for the floating + button. */
+@media (max-width: 767px) {
+    .calendar-mobile { padding: 12px 12px 0 !important; }
+    .calendar-mobile .rbc-time-content,
+    .calendar-mobile .rbc-agenda-content { padding-bottom: 72px; }
 }

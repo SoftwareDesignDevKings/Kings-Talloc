@@ -37,7 +37,7 @@ cleanup() {
 # Register cleanup on script exit
 trap cleanup SIGINT SIGTERM EXIT
 
-# Start Firebase Emulators with dev config (open rules, safe from production)
+# Start Firebase Emulators with dev config (production rules, demo project, safe from production)
 echo -e "${BLUE}🔥 Starting Firebase emulators with dev config...${NC}"
 cd firebase
 firebase emulators:start --config firebase.emulator.json --project demo-talloc &
