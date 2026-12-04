@@ -142,6 +142,8 @@ test('calendars in use and schools with linked students cannot be deleted', asyn
     expect(linked.status).toBe(409);
     expect((await linked.json()).message).toMatch('Students are still linked');
     mockDocs.delete('users/student@school.test');
+    // Timetables drawn from the school's bell times are removed with it.
+    mockDocs.set('studentTimetables/kept', { studentEmail: 'student@school.test', schoolId: id });
     expect((await send(schoolsRoute, 'DELETE', { id })).status).toBe(200);
     expect((await send(calendarsRoute, 'DELETE', { id: calendarId })).status).toBe(200);
     expect(mockDocs.size).toBe(0);
