@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 
 const menus = {
-    'admin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Timetables', 'Free Time Finder', 'Canvas Admin', 'Schools & Terms'],
-    'tutorAdmin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Timetables', 'Free Time Finder', 'Canvas Admin', 'Schools & Terms'],
-    'teacher-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Canvas Classes', 'Timetables', 'Free Time Finder'],
+    'admin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Timetables', 'Session Planner', 'Canvas Admin', 'Schools & Terms'],
+    'tutorAdmin-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Manage Users', 'Canvas Classes', 'Timetables', 'Session Planner', 'Canvas Admin', 'Schools & Terms'],
+    'teacher-tests': ['Dashboard', 'Calendar', 'Tutor Hours', 'Canvas Classes', 'Timetables', 'Session Planner'],
     'tutor-tests': ['Dashboard', 'Calendar', 'Tutor Hours'],
     'coach-tests': ['Dashboard', 'Calendar', 'Tutor Hours'],
     'coachTutor-tests': ['Dashboard', 'Calendar', 'Tutor Hours'],
@@ -11,11 +11,11 @@ const menus = {
 };
 const routes = {
     Dashboard: '/dashboard', Calendar: '/calendar', 'Tutor Hours': '/tutorHours',
-    'Manage Users': '/userRoles', 'Canvas Classes': '/classes', 'Canvas Admin': '/admin/canvas', 'Schools & Terms': '/admin/schools', Timetables: '/timetables', 'Free Time Finder': '/finder',
+    'Manage Users': '/userRoles', 'Canvas Classes': '/classes', 'Canvas Admin': '/admin/canvas', 'Schools & Terms': '/admin/schools', Timetables: '/timetables', 'Session Planner': '/finder',
 };
 const sidebar = page => page.locator('[style*="--sidebar-w"]');
 const tabBar = page => page.getByRole('navigation', { name: 'Main', exact: true });
-const MANAGEMENT = ['Manage Users', 'Canvas Classes', 'Timetables', 'Free Time Finder', 'Canvas Admin', 'Schools & Terms'];
+const MANAGEMENT = ['Manage Users', 'Canvas Classes', 'Timetables', 'Session Planner', 'Canvas Admin', 'Schools & Terms'];
 const readyDashboard = async page => {
     await expect(sidebar(page)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Events for Today', exact: true })).toBeVisible();
