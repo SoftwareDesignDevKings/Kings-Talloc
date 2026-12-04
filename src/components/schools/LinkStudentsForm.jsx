@@ -58,7 +58,6 @@ const LinkStudentsForm = ({ schools, onLink }) => {
         <form className={styles.editor} onSubmit={submit} aria-labelledby="linkStudentsHeading" noValidate>
             <div className={styles.editorHeader}>
                 <h3 id="linkStudentsHeading">Link a class to a school</h3>
-                <p className={styles.hint}>Sets the school for every student in a synced Canvas class who has signed in to the app. To change one student, use Manage Users.</p>
             </div>
             <div className={styles.fieldRow}>
                 <div className={styles.grow}>

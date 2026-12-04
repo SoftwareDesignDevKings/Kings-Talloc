@@ -89,7 +89,7 @@ afterEach(() => { jest.restoreAllMocks(); delete global.fetch; });
 
 test('a file is read for the open student, its periods fill the grid as marked unsaved changes, and the save records the upload', async () => {
     renderEditor();
-    expect(screen.getByText(/The file is sent to Anthropic's Claude service to be read\. Talloc does not keep a copy\./)).toBeInTheDocument();
+    expect(screen.getByText(/Talloc keeps no copy/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Read timetable' })).toBeDisabled();
     const heading = await readWith(reading({ notes: ['Friday was faint.'] }));
 
@@ -115,7 +115,7 @@ test('a file is read for the open student, its periods fill the grid as marked u
     expect(screen.getByText(/^Filled 2 periods from the file\./)).toBeInTheDocument();
     expect(cell('A', 'Monday', 'Period 1')).toHaveAccessibleName('Week A, Monday, Period 1, 08:40 to 09:40: Study, from file, not saved');
     expect(within(cell('A', 'Monday', 'Period 1')).getByText('From file')).toBeInTheDocument();
-    expect(screen.getByText(/2 periods show “From file”: check them before saving\./)).toBeInTheDocument();
+    expect(screen.getByText(/2 from the file: check before saving\./)).toBeInTheDocument();
     showWeek('B');
     expect(cell('B', 'Friday', 'Period 2')).toHaveAccessibleName(/: Tutored, Enterprise Computing, from file, not saved$/);
 
@@ -166,7 +166,7 @@ test('copying Week A to Week B keeps the mark on copies of cells the file filled
     fireEvent.click(screen.getByRole('button', { name: 'Copy Week A to Week B' }));
     expect(cell('B', 'Monday', 'Period 1')).toHaveAccessibleName(/: Study, from file, not saved$/);
     expect(cell('B', 'Tuesday', 'Period 1')).toHaveAccessibleName(/: Class$/);
-    expect(screen.getByText(/2 periods show “From file”/)).toBeInTheDocument();
+    expect(screen.getByText(/2 from the file/)).toBeInTheDocument();
 });
 
 test('periods already entered are kept unless staff choose to replace them', async () => {
