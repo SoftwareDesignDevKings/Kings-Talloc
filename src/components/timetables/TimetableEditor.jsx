@@ -197,7 +197,7 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
                                     <span className={styles.brushLabel} aria-hidden="true">Clicking a period:</span>
                                     {BRUSHES.map(option => <RadioButton key={option.id} value={option.id} label={option.label} />)}
                                 </RadioGroup>
-                                <p id={hintId} className={shared.hint}>Arrow keys move between periods. Press S for Study, T for Tutored, C for Class, Delete to clear.</p>
+                                <p id={hintId} className="visually-hidden">Arrow keys move between periods. Press S for Study, T for Tutored, C for Class, Delete to clear.</p>
                                 <div className={styles.dayPicker} role="group" aria-label="Day">
                                     {WEEKDAYS.map(day => (
                                         <button key={day} type="button" aria-pressed={phoneDay === day} aria-label={DAY_NAMES[day]}
@@ -247,8 +247,7 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
             </div>}
             <div className={styles.footer}>
                 <p className={shared.hint} aria-live="polite">
-                    {unset ? `${unset} ${unset === 1 ? 'period is' : 'periods are'} not entered and will not count as free.` : 'Every period is entered.'}
-                    {timetable?.status === 'confirmed' && ' Saving as a draft stops this timetable counting until it is confirmed again.'}
+                    {unset ? `${unset} ${unset === 1 ? 'period' : 'periods'} not entered.` : 'All periods entered.'}
                 </p>
                 <div className={shared.editorActions}>
                     {timetable?.id && <Button color="tertiary-destructive" size="sm" iconLeading={Trash01} onPress={remove} isLoading={saving === 'delete'} isDisabled={Boolean(saving)}>Delete timetable</Button>}
