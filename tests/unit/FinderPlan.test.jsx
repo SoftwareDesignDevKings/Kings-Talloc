@@ -205,7 +205,7 @@ test('"Write a summary" sends the filters and the figures\' key, keeps focus whi
     expect(summaryButton()).toHaveFocus();
     expect(panel).toHaveTextContent('Tutor 1 can take Monday Period 1.');
     expect(panel).toHaveTextContent('Confirm the draft timetable.');
-    expect(panel).toHaveTextContent("Written by Claude from these figures. Only counts, days, periods, times and the school's name are sent, never a student's, tutor's or class's name. Check the figures before acting.");
+    expect(panel).toHaveTextContent("Written by Claude from the figures above. Check them before acting.");
     expect(within(planSection()).getByRole('button', { name: 'Write again' })).toBeInTheDocument();
 });
 

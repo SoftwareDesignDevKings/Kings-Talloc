@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { emulatorFetch } from './emulatorFetch.js';
 import { DateTime } from 'luxon';
 import { seedShiftInEmulator, seedTutorAvailabilityInEmulator, seedStudentRequestInEmulator, seedUserInEmulator, seedStudentEligibilityInEmulator } from './wrapperFunctions';
 
@@ -16,7 +17,7 @@ const root = () => {
     return `http://${host}/v1/projects/${project}/databases/(default)/documents`;
 };
 const read = async path => {
-    const response = await fetch(`${root()}/${path}`);
+    const response = await emulatorFetch(`${root()}/${path}`);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Cannot read calendar surface fixture ${path}`);
     return response.json();
@@ -27,11 +28,11 @@ const list = async collection => {
     return data?.documents || [];
 };
 const remove = async path => {
-    const response = await fetch(`${root()}/${path}`, { method: 'DELETE' });
+    const response = await emulatorFetch(`${root()}/${path}`, { method: 'DELETE' });
     if (!response.ok && response.status !== 404) throw new Error(`Cannot remove owned fixture ${path}`);
 };
 const help = async fields => {
-    const response = await fetch(`${root()}/users/student@kings.edu.au?updateMask.fieldPaths=hasSeenCalendarHelp`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+    const response = await emulatorFetch(`${root()}/users/student@kings.edu.au?updateMask.fieldPaths=hasSeenCalendarHelp`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
     if (!response.ok) throw new Error('Cannot prepare/restore demo calendar help');
 };
 const iso = value => new Date(value).toISOString();
@@ -100,7 +101,7 @@ test.afterEach(async ({}, info) => {
     if (info.project.name === 'student-tests') {
         await help(helpBefore ? { hasSeenCalendarHelp: helpBefore } : {});
         if (eligibilityBefore) {
-            const response = await fetch(`${root()}/studentTutorEligibility/${viewers[6]}`, { method: 'PATCH',
+            const response = await emulatorFetch(`${root()}/studentTutorEligibility/${viewers[6]}`, { method: 'PATCH',
                 headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: eligibilityBefore.fields }) });
             if (!response.ok) throw new Error('Cannot restore student eligibility fixture');
         } else await remove(`studentTutorEligibility/${viewers[6]}`);
@@ -185,7 +186,7 @@ test('month and phone views keep event opening, bounded layout and slot overlays
 test('student pending request keeps its duplicate action but blocks a next-day booking outside tutor availability @studentOnly', async ({ page }) => {
     // Use a future interval: main rejects past student requests before checking availability.
     const start = DateTime.now().setZone('Australia/Sydney').plus({ days: 2 }).set({ hour: 15, minute: 0, second: 0, millisecond: 0 }).toJSDate();
-    const patched = await fetch(`${root()}/studentEventRequests/ui-calendar-surface-request?updateMask.fieldPaths=start&updateMask.fieldPaths=end`, {
+    const patched = await emulatorFetch(`${root()}/studentEventRequests/ui-calendar-surface-request?updateMask.fieldPaths=start&updateMask.fieldPaths=end`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
         body: JSON.stringify({ fields: { start: { timestampValue: start.toISOString() }, end: { timestampValue: new Date(+start + 3600000).toISOString() } } }),
     });

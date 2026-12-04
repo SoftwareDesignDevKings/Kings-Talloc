@@ -28,7 +28,7 @@ const slotName = `${monday.toFormat('cccc d LLL')}, Period 1, 08:40 to 09:40`;
 
 test.use({ timezoneId: 'Australia/Sydney' });
 
-test.describe('Free Time Finder @teacherOnly', () => {
+test.describe('Session Planner @teacherOnly', () => {
     test.beforeEach(async () => {
         await clearFirestoreEmulator();
         await seedSchoolCalendarInEmulator('e2e-calendar', { name: `E2E calendar ${year}`, year, terms: [{ term: 1, start: `${year}-01-01`, end: `${year}-12-31` }] });
@@ -47,7 +47,7 @@ test.describe('Free Time Finder @teacherOnly', () => {
 
     test('a teacher finds the period two students share, sees the tutor and books it through the usual form', async ({ page }) => {
         await page.goto('/finder');
-        await expect(page.getByRole('heading', { name: 'Free Time Finder', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Session Planner', exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'E2E Partner High School', exact: true })).toBeVisible();
         await expect(page.getByText(/^Comparing 2 students at E2E Partner High/)).toBeVisible();
         await page.getByRole('button', { name: 'Next week', exact: true }).click();
@@ -115,7 +115,7 @@ test.describe('Free Time Finder @teacherOnly', () => {
 
         await plan.getByRole('button', { name: 'Write a summary', exact: true }).click();
         const summary = plan.locator('section').filter({ has: page.getByRole('heading', { name: 'One session fits both students.' }) });
-        await expect(summary).toContainText('Written by Claude from these figures. Only counts, days, periods, times and the school\'s name are sent');
+        await expect(summary).toContainText('Written by Claude from the figures above.');
         await expect(plan.getByRole('status').filter({ hasText: 'Summary written.' })).toBeVisible();
         // The filters and the key of the figures on screen, as the server's GET gave it; nothing else.
         expect(summaryRequests).toEqual([{ schoolId: 'e2e-school', week: monday.toISODate(), free: 'both', minGroup: '1', factsKey: expect.stringMatching(/^[0-9a-f]{64}$/) }]);

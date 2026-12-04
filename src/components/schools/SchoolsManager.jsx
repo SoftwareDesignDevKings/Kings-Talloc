@@ -112,7 +112,6 @@ const SchoolsManager = () => {
             <div className={styles.toolbar}>
                 <div>
                     <h3>Schools</h3>
-                    <p className={styles.hint}>Each school uses a term calendar, its own Week A/B pattern and bell times.</p>
                 </div>
                 <Button color="primary" size="sm" iconLeading={Plus} isDisabled={!calendars.length} onPress={() => setEditingSchool('new')}>Add school</Button>
             </div>
@@ -164,7 +163,6 @@ const SchoolsManager = () => {
             <div className={styles.toolbar}>
                 <div>
                     <h3>Term calendars</h3>
-                    <p className={styles.hint}>Term dates for a year. Schools on the same term dates can share one calendar.</p>
                 </div>
                 <Button color="primary" size="sm" iconLeading={Plus} onPress={() => setEditingCalendar('new')}>Add term calendar</Button>
             </div>
@@ -210,7 +208,6 @@ const SchoolsManager = () => {
         <div className={styles.container}>
             <header className={styles.header}>
                 <h2>Schools & Terms</h2>
-                <p>Term dates, Week A/B and bell times for each school, and which school each student attends.</p>
             </header>
             <Tabs selectedKey={activeTab} onSelectionChange={setActiveTab} className={styles.tabs}>
                 <Tabs.List type="underline" size="sm" aria-label="Schools and terms" className={styles.tabList}>

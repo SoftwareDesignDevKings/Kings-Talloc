@@ -84,9 +84,6 @@ const SchoolEditor = ({ school, calendars, today, onSave, onCancel }) => {
 
             <fieldset className={styles.fieldset}>
                 <legend>Week A/B</legend>
-                <p className={styles.hint}>
-                    Weeks run Monday to Sunday. The week a term starts in is week 1, and weeks alternate from there.
-                </p>
                 {!calendar ? <p className={styles.hint}>Choose a term calendar to set the first week of each term.</p>
                     : !calendar.terms.length ? <p className={styles.hint}>This calendar has no term dates yet.</p> : (
                         <div className={styles.letterGrid}>
@@ -104,7 +101,6 @@ const SchoolEditor = ({ school, calendars, today, onSave, onCancel }) => {
                     )}
                 <div className={styles.subsection}>
                     <h4>Week overrides</h4>
-                    <p className={styles.hint}>For a week that breaks the pattern. Pick any day in the week; the override covers Monday to Sunday.</p>
                     {overrides.map((item, index) => (
                         <div key={item.key} className={styles.overrideRow}>
                             <div className={styles.dateField}>
@@ -136,7 +132,6 @@ const SchoolEditor = ({ school, calendars, today, onSave, onCancel }) => {
 
             <fieldset className={styles.fieldset}>
                 <legend>Bell times</legend>
-                <p className={styles.hint}>The default day applies Monday to Friday unless a day has its own times.</p>
                 <div className={styles.subsection}>
                     <h4>Default day</h4>
                     <PeriodsEditor dayLabel="Default day" rows={periods} onChange={setPeriods} />

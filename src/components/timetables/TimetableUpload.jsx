@@ -92,7 +92,7 @@ const UploadResult = ({ reading, studentName, cells, disabled, onApply, headingR
                 <div><Button size="sm" color="primary" onPress={apply} isDisabled={disabled || (!match.confident && !checked)}>Fill the grid</Button></div>
             </>}
             <p className={shared.hint} role="status" aria-live="polite">{done}</p>
-            <List title={`Not filled (${reading.unmapped.length})`} hint="Enter these by hand if they belong in the timetable."
+            <List title={`Not filled (${reading.unmapped.length})`}
                 items={reading.unmapped.map(item => <><span>{item.text}</span>{item.reason && ` — ${item.reason}`}</>)} />
             <List title="Notes from reading the file" items={reading.notes} />
         </div>
@@ -167,8 +167,7 @@ const TimetableUpload = ({ school, studentName, cells, disabled, onApply, onRead
         <fieldset className={shared.fieldset}>
             <legend>Fill from a file</legend>
             <p id={hintId} className={shared.hint}>
-                Upload this student&apos;s timetable as a screenshot, PDF, Excel or CSV file. Claude reads it and fills the grid for you to check.
-                Nothing is saved until you save. The file is sent to Anthropic&apos;s Claude service to be read. Talloc does not keep a copy.
+                Screenshot, PDF, Excel or CSV. Read by Anthropic&apos;s Claude service; Talloc keeps no copy.
             </p>
             <div className={styles.uploadRow}>
                 <input id={inputId} type="file" accept={UPLOAD_ACCEPT} className={styles.fileInput} aria-describedby={hintId} disabled={disabled || reading}
