@@ -1,6 +1,9 @@
 /* Shared layout, states and hints come from schoolsAdmin.module.css; these are the finder parts. */
 
-.card { display: flex; flex-direction: column; min-width: 0; flex-shrink: 0; }
+/* The app shell does not scroll and the card grows to its content, so the page scrolls itself on every width.
+   The card only clips its corners, so under 768px it passes the wheel or a swipe on to the page. */
+.page { overflow-y: auto; }
+.card { display: flex; flex-direction: column; min-width: 0; flex-shrink: 0; overscroll-behavior: auto; }
 
 /* Filters */
 .filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; padding: 16px; border-bottom: 1px solid var(--uui-color-border-secondary); }
@@ -29,7 +32,8 @@
 .results { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 16px; }
 .gridColumn { min-width: 0; }
 .gridColumn > p { margin-top: 8px; }
-.gridRegion { min-width: 0; overflow-x: auto; }
+/* Scrolls sideways only, so an up or down wheel or swipe over the week moves the page. */
+.gridRegion { min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-y: auto; }
 /* The left margin also takes in the spacing beside the zero-width row header column. */
 .grid { width: 100%; min-width: 600px; table-layout: fixed; border-collapse: separate; border-spacing: 6px; margin: -6px -6px -6px -12px; }
 .grid th { padding: 0 4px 2px; font-size: .75rem; font-weight: 600; text-align: left; color: var(--uui-color-text-secondary); }

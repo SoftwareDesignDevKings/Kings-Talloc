@@ -45,6 +45,28 @@ test.describe('Session Planner @teacherOnly', () => {
         await seedTutorAvailabilityInEmulator('e2e-finder-availability', { title: 'Availability', tutor: tutorEmail, start: at('08:00'), end: at('12:00'), workType: ['work'], locationType: 'onsite' });
     });
 
+    test('the page scrolls with the mouse wheel, also over the week grid', async ({ page }) => {
+        // The app shell does not scroll, so the planner must. Scrolling an element into view works
+        // even when nothing can scroll, so this turns the wheel as a person would: on a desktop,
+        // and in a narrow window, where each box in the page area keeps its scrolling to itself.
+        for (const width of [1280, 679]) {
+            await page.setViewportSize({ width, height: 720 });
+            await page.goto('/finder');
+            await expect(page.getByText(/^Comparing 2 students at E2E Partner High/)).toBeVisible();
+            await page.getByRole('button', { name: 'Next week', exact: true }).click();
+            const cell = page.getByRole('button', { name: `${slotName}: 2 of 2 students free, 1 eligible tutor available`, exact: true });
+            const planHeading = page.getByRole('heading', { name: 'Suggested plan', exact: true });
+            await expect(page.getByRole('list', { name: 'Suggested sessions' }).getByRole('listitem')).toHaveCount(1);
+            await expect(cell).toBeInViewport();
+            await expect(planHeading).not.toBeInViewport();
+
+            const box = await cell.boundingBox();
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.wheel(0, 2000);
+            await expect(planHeading).toBeInViewport();
+        }
+    });
+
     test('a teacher finds the period two students share, sees the tutor and books it through the usual form', async ({ page }) => {
         await page.goto('/finder');
         await expect(page.getByRole('heading', { name: 'Session Planner', exact: true })).toBeVisible();

@@ -217,7 +217,7 @@ const FreeTimeFinder = () => {
                                 : null;
 
     return (
-        <div className={shared.container}>
+        <div className={`${shared.container} ${styles.page}`}>
             <header className={shared.header}>
                 <h2>Session Planner</h2>
             </header>
