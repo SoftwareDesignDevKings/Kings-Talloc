@@ -1,5 +1,5 @@
 import {
-    Calendar, Users01, BookOpen01, Clock, HomeLine, Settings01, GraduationHat01, Table,
+    Calendar, Users01, BookOpen01, Clock, HomeLine, Settings01, GraduationHat01, Table, SearchMd,
 } from '@untitledui/icons';
 
 // Shared by the desktop sidebar and the phone tab bar, so both always list the same pages.
@@ -14,6 +14,7 @@ export const NAVIGATION_ITEMS = [
     { label: 'Manage Users', href: '/userRoles', icon: Users01, roles: ['admin'], management: true },
     { label: 'Canvas Classes', href: '/classes', icon: BookOpen01, roles: ['admin', 'teacher'], management: true },
     { label: 'Timetables', href: '/timetables', icon: Table, roles: ['admin', 'teacher'], management: true },
+    { label: 'Session Planner', href: '/finder', icon: SearchMd, roles: ['admin', 'teacher'], management: true },
     { label: 'Canvas Admin', href: '/admin/canvas', icon: Settings01, roles: ['admin'], management: true },
     { label: 'Schools & Terms', href: '/admin/schools', icon: GraduationHat01, roles: ['admin'], management: true },
 ];

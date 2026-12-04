@@ -1,0 +1,176 @@
+/* Shared layout, states and hints come from schoolsAdmin.module.css; these are the finder parts. */
+
+.card { display: flex; flex-direction: column; min-width: 0; flex-shrink: 0; }
+
+/* Filters */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; padding: 16px; border-bottom: 1px solid var(--uui-color-border-secondary); }
+.filter { flex: 1 1 200px; min-width: 0; }
+.filterNarrow { flex: 0 1 150px; min-width: 130px; }
+.weekPicker { flex: 1 1 320px; min-width: 0; }
+.weekRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.weekText { display: flex; flex-direction: column; min-width: 150px; font-size: .875rem; line-height: 1.3; color: var(--uui-color-text-primary); }
+.weekText strong { font-weight: 600; }
+.weekText span { font-size: .75rem; color: var(--uui-color-text-tertiary); }
+.weekText span[data-outside] { color: var(--uui-color-text-warning-primary, var(--uui-color-text-secondary)); font-weight: 500; }
+.freeChoice { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.freeChoice > span { flex-basis: 100%; margin: 0; }
+
+.body { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0; container-type: inline-size; }
+.summary { margin: 0; font-size: .875rem; color: var(--uui-color-text-secondary); }
+.summary strong { color: var(--uui-color-text-primary); font-weight: 600; }
+.notice { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--uui-color-bg-secondary); font-size: .875rem; color: var(--uui-color-text-secondary); }
+.warning { margin: 0; padding: 12px 16px; border: 1px solid var(--uui-color-yellow-400); border-radius: 8px; background: var(--uui-color-yellow-50); font-size: .875rem; color: var(--uui-color-text-primary); }
+.warning svg { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; color: var(--uui-color-fg-warning-primary); }
+.warning p { margin: 0 0 4px; }
+.warning ul { margin: 0 0 8px; padding-left: 20px; }
+.sectionTitle { margin: 0 0 8px; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); }
+
+/* Week grid beside the best times */
+.results { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 16px; }
+.gridColumn { min-width: 0; }
+.gridColumn > p { margin-top: 8px; }
+.gridRegion { min-width: 0; overflow-x: auto; }
+/* The left margin also takes in the spacing beside the zero-width row header column. */
+.grid { width: 100%; min-width: 600px; table-layout: fixed; border-collapse: separate; border-spacing: 6px; margin: -6px -6px -6px -12px; }
+.grid th { padding: 0 4px 2px; font-size: .75rem; font-weight: 600; text-align: left; color: var(--uui-color-text-secondary); }
+.headDate { font-weight: 400; color: var(--uui-color-text-tertiary); }
+.grid td { padding: 0; vertical-align: top; }
+.emptyCell { min-width: 0; }
+.dayNote { display: block; padding: 8px; border: 1px dashed var(--uui-color-neutral-300); border-radius: 6px; font-size: .75rem; font-style: italic; color: var(--uui-color-text-tertiary); }
+.cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    width: 100%;
+    min-height: 80px;
+    padding: 6px 8px;
+    border: 1px solid var(--uui-color-neutral-300);
+    border-radius: 6px;
+    background: var(--uui-color-bg-primary);
+    font-size: .75rem;
+    line-height: 1.35;
+    text-align: left;
+    color: var(--uui-color-text-secondary);
+    cursor: pointer;
+}
+.cell:hover { border-color: var(--uui-color-neutral-500); }
+.cell:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.cell[data-selected] { box-shadow: 0 0 0 2px var(--tks-secondary); }
+.cellPeriod { font-weight: 600; color: var(--uui-color-text-primary); }
+.cellTime { color: var(--uui-color-text-tertiary); }
+.cellCount { margin-top: 2px; color: var(--uui-color-text-primary); }
+.cellCount strong { font-size: .875rem; font-weight: 700; }
+.cellTutors { color: var(--uui-color-green-700); font-weight: 600; }
+.cellPast { font-style: italic; color: var(--uui-color-text-tertiary); }
+/* Over or under way: muted, and the cell says so in words. */
+.cell[data-started] { border-style: dashed; background: var(--uui-color-neutral-50, var(--uui-color-bg-secondary)); }
+.cell[data-started] .cellCount { color: var(--uui-color-text-tertiary); }
+/* Row and corner headers are for screen readers: a zero-width column, as a hidden table cell would still take a column's width. */
+.grid .rowHead { width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-size: 0; }
+/* Shade follows the share free; the count is always written in the cell. */
+.cell[data-level='none'] { background: var(--uui-color-neutral-100); }
+.cell[data-level='none'] .cellCount { color: var(--uui-color-text-tertiary); }
+.cell[data-level='some'] { border-color: var(--tks-primary); background: var(--uui-color-bg-primary); }
+.cell[data-level='most'] { border-color: var(--tks-primary); background: var(--tks-primary-subtle); }
+.cell[data-level='all'] { border-color: var(--tks-secondary); background: rgba(111, 165, 204, 0.32); }
+
+.bestColumn { min-width: 0; }
+.bestList { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+.bestItem {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--uui-color-border-secondary);
+    border-radius: 8px;
+    background: var(--uui-color-bg-primary);
+    font-size: .8125rem;
+    text-align: left;
+    color: var(--uui-color-text-secondary);
+}
+.bestItem:hover { border-color: var(--uui-color-neutral-400); }
+.bestItem:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.bestItem[aria-current='true'] { border-color: var(--tks-secondary); box-shadow: 0 0 0 1px var(--tks-secondary); }
+.bestWhen { font-weight: 600; color: var(--uui-color-text-primary); }
+.bestWhen span { font-weight: 400; color: var(--uui-color-text-tertiary); }
+.bestCount strong { font-weight: 600; color: var(--uui-color-text-primary); }
+
+/* Day picker: phones show one day at a time. */
+.dayPicker { display: none; gap: 4px; margin-bottom: 12px; }
+.dayButton { flex: 1; min-height: 40px; padding: 0 4px; border: 1px solid var(--uui-color-border-primary); border-radius: 8px; background: var(--uui-color-bg-primary); font-size: .875rem; font-weight: 500; color: var(--uui-color-text-secondary); }
+.dayButton[aria-pressed='true'] { border-color: var(--tks-secondary); background: var(--tks-primary-subtle); color: var(--tks-secondary); }
+.dayButton:disabled { opacity: .5; }
+.dayButton:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+
+/* Slot detail */
+.detail { display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--uui-color-border-secondary); border-radius: 12px; background: var(--uui-color-bg-primary); }
+.detailHeader h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; color: var(--uui-color-text-primary); }
+.detailHeader h3:focus-visible { outline: 2px solid var(--uui-color-focus-ring); outline-offset: 2px; }
+.detailHeader .hint, .detailHeader p { margin: 2px 0 0; }
+.detailCount { font-size: .875rem; color: var(--uui-color-text-secondary); }
+.detailCount strong { color: var(--uui-color-text-primary); font-weight: 600; }
+.detailColumns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; }
+.group h4, .book h4 { margin: 0 0 8px; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); }
+.group h5 { margin: 12px 0 6px; font-size: .8125rem; font-weight: 600; color: var(--uui-color-text-secondary); }
+.group h4 + .group h5, .group h4 + div h5 { margin-top: 0; }
+.groupCount { font-weight: 400; color: var(--uui-color-text-tertiary); }
+.people { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: .8125rem; }
+.people li { display: flex; flex-direction: column; gap: 1px; }
+.personName { font-weight: 500; color: var(--uui-color-text-primary); }
+.personMeta, .tutorDay { color: var(--uui-color-text-tertiary); }
+.personWarning { color: var(--uui-color-text-warning-primary, var(--uui-color-text-secondary)); font-weight: 500; }
+
+.book { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--uui-color-border-secondary); }
+.book h4 { margin: 0; }
+.book > p { margin: 0; }
+.bookChoices { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+.choiceGroup { display: flex; flex-direction: column; gap: 8px; flex: 1 1 220px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.choiceGroup legend, .choiceLegend { margin: 0 0 4px; padding: 0; font-size: .875rem; font-weight: 500; color: var(--uui-color-text-secondary); }
+.choiceGroup > div { gap: 8px; }
+.bookActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* Loading or failure of the event form, over the page until the form appears. */
+.bookingMessage {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 1000;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    max-width: min(480px, calc(100vw - 32px));
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px solid var(--uui-color-border-secondary);
+    border-radius: 8px;
+    background: var(--uui-color-bg-primary);
+    box-shadow: 0 4px 16px rgba(16, 24, 40, 0.12);
+    font-size: .875rem;
+    color: var(--uui-color-text-primary);
+    transform: translateX(-50%);
+}
+.bookingMessage p { margin: 0; flex: 1 1 240px; }
+
+@container (max-width: 900px) {
+    .results { grid-template-columns: minmax(0, 1fr); }
+    .detailColumns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Phones: the page measures the results' width and sets data-compact, so what is
+   hidden here and what the grid's keyboard reaches always agree. */
+.results[data-compact] .dayPicker { display: flex; }
+.results[data-compact] .grid { min-width: 0; }
+.results[data-compact] .grid .otherDay { display: none; }
+@container (max-width: 640px) {
+    .detailColumns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+    .filters { padding: 12px; }
+    .body { padding: 12px; }
+    .detail { padding: 12px; }
+}
+@media (max-width: 767px) {
+    /* Clear of the phone tab bar. */
+    .bookingMessage { bottom: calc(88px + env(safe-area-inset-bottom)); }
+}

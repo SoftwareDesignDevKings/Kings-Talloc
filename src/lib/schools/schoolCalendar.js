@@ -28,6 +28,16 @@ export const termFor = (calendar, date) => {
     return (calendar?.terms || []).find(term => term.start <= day && day <= term.end) || null;
 };
 
+/**
+ * The calendar's closed day on a date, such as a public holiday inside a term, or
+ * null. A closed day keeps its place in the week numbering and the Week A/B cycle;
+ * it just has no lessons.
+ */
+export const closedDayFor = (calendar, date) => {
+    const day = isoDay(date);
+    return day ? (calendar?.closedDays || []).find(item => item.date === day) || null : null;
+};
+
 export const firstWeekLetter = (school, year, term) =>
     (school?.firstWeekLetters || []).find(item => item.year === year && item.term === term)?.letter || null;
 

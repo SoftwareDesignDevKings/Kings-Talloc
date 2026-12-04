@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import { SYDNEY_ZONE } from '@/lib/scheduling/eventRules';
-import { WEEKDAYS, isoDay, periodKey, periodTimes, schoolWeek } from './schoolCalendar';
+import { WEEKDAYS, closedDayFor, isoDay, periodKey, periodTimes, schoolWeek } from './schoolCalendar';
 
 // Study periods are free; tutored classes are subjects we support in class. Any other class is not available.
 export const TIMETABLE_KINDS = ['study', 'tutored', 'class'];
@@ -32,8 +32,8 @@ export const rangesOverlap = (a, b) => a.validFrom <= b.validTo && b.validFrom <
  * The instants a student is available from a timetable, between two dates inclusive.
  * Only study and tutored entries of a confirmed timetable count; a period with no
  * entry was not entered, so it is never treated as free. Days outside the validity
- * range or term, weekends and weeks without a Week A/B letter are skipped. Entries
- * whose period no longer exists that weekday are skipped and returned in
+ * range or term, closed days in term, weekends and weeks without a Week A/B letter
+ * are skipped. Entries whose period no longer exists that weekday are skipped and returned in
  * `staleEntries`, so a renamed period shows up instead of giving wrong times.
  *
  * `from` and `to` are whole Sydney calendar days, both inclusive: 'YYYY-MM-DD'
@@ -62,7 +62,8 @@ export function availableIntervals(timetable, school, calendar, { from, to } = {
         const weekday = WEEKDAYS[day.weekday - 1];
         const date = day.toISODate();
         const week = weekday ? schoolWeek(school, calendar, date) : null;
-        if (!week?.letter) continue;
+        // A closed day in term (a public holiday) has no lessons, so nobody is free then.
+        if (!week?.letter || closedDayFor(calendar, date)) continue;
         available.filter(entry => entry.week === week.letter && entry.day === weekday).forEach(entry => {
             const times = periodTimes(school, date, entry.period);
             if (!times) return;
