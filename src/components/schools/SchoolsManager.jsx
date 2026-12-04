@@ -11,6 +11,7 @@ import CalendarEditor from './CalendarEditor';
 import SchoolEditor from './SchoolEditor';
 import LinkStudentsForm from './LinkStudentsForm';
 import { describeWeek, formatTermRange } from './schoolFormat';
+import { setupIssues } from '@/lib/schools/schoolSetup';
 import styles from '@/styles/schoolsAdmin.module.css';
 
 const send = async (path, method, body) => {
@@ -20,11 +21,6 @@ const send = async (path, method, body) => {
     return data;
 };
 const count = (value, one, many) => `${value} ${value === 1 ? one : many}`;
-const bellSummary = school => {
-    const periods = school.bellTimes?.periods?.length || 0;
-    const variants = Object.keys(school.bellTimes?.weekdays || {}).length;
-    return periods || variants ? `${count(periods, 'period', 'periods')}${variants ? `, ${count(variants, 'day varies', 'days vary')}` : ''}` : 'Not set';
-};
 
 const Cell = ({ label, children, className }) => (
     <td className={className}><span aria-hidden="true" className={styles.compactLabel}>{label}</span>{children}</td>
@@ -44,6 +40,7 @@ const SchoolsManager = () => {
     const [editingCalendar, setEditingCalendar] = useState(null);
     const [deleting, setDeleting] = useState(new Set());
     const [today] = useState(() => new Date());
+    const [setup, setSetup] = useState({});
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -53,6 +50,9 @@ const SchoolsManager = () => {
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.message);
             setDirectory(data);
+            // Timetable counts are a separate, uncached read; the table shows without them first.
+            fetch('/api/schools/setup', { cache: 'no-store' }).then(reply => (reply.ok ? reply.json() : null))
+                .then(result => setSetup(result?.schools || {})).catch(() => {});
         } catch {
             setLoadError('Could not load schools and term calendars.');
         } finally {
@@ -119,7 +119,7 @@ const SchoolsManager = () => {
                 <table className={styles.table} aria-label="Schools" aria-busy={loading}>
                     <thead><tr>
                         <th scope="col">School</th><th scope="col">This week</th><th scope="col">Term calendar</th>
-                        <th scope="col">Bell times</th><th scope="col">Students</th><th scope="col" className={styles.actionHeading}>Actions</th>
+                        <th scope="col">Students</th><th scope="col">Setup</th><th scope="col" className={styles.actionHeading}>Actions</th>
                     </tr></thead>
                     <tbody>
                         {!schools.length || loadError ? tableState(6, calendars.length ? <>
@@ -131,6 +131,7 @@ const SchoolsManager = () => {
                         </>) : schools.map(school => {
                             const calendar = calendarById.get(school.calendarId);
                             const week = describeWeek(school, calendar, today);
+                            const issues = setupIssues(school, calendar, { missingTimetables: setup[school.id]?.missingTimetables ?? null, today });
                             return <tr key={school.id}>
                                 <Cell label="School" className={styles.primaryCell}>{school.name}</Cell>
                                 <Cell label="This week">
@@ -138,8 +139,11 @@ const SchoolsManager = () => {
                                     <small className={styles.cellDetail}>{week.detail}</small>
                                 </Cell>
                                 <Cell label="Term calendar">{calendar ? calendar.name : '—'}</Cell>
-                                <Cell label="Bell times">{bellSummary(school)}</Cell>
                                 <Cell label="Students">{school.studentCount ?? 0}</Cell>
+                                <Cell label="Setup">
+                                    {issues.length ? <Badge color="warning" size="sm">To do</Badge> : <Badge color="success" size="sm">Ready</Badge>}
+                                    {issues.length > 0 && <small className={styles.cellDetail}>{issues.join(' · ')}</small>}
+                                </Cell>
                                 <Cell label="Actions"><div className={styles.rowActions}>
                                     <Button color="tertiary" size="sm" iconLeading={Edit01} className={styles.iconButton}
                                         aria-label={`Edit ${school.name}`} onPress={() => setEditingSchool(school)} />
