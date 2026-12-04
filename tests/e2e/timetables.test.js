@@ -96,6 +96,35 @@ test.describe('Timetables @teacherOnly', () => {
         }
     });
 
+    test('tabbing to the file picker in a short window keeps the whole editor in reach', async ({ page }) => {
+        // The file input is hidden behind its label. If it is not kept inside the editor, focusing it in a
+        // short window scrolls the fixed page area instead, pushing the editor's top out of the window
+        // where no wheel can bring it back.
+        await seedSchoolInEmulator('e2e-school', { ...school, bellTimes: { periods: Array.from({ length: 10 }, (_, index) => ({
+            label: `Period ${index + 1}`, start: time(480 + index * 40), end: time(520 + index * 40) })) } });
+        await page.setViewportSize({ width: 1280, height: 600 });
+        await page.goto('/timetables');
+        await page.getByRole('row').filter({ hasText: studentEmail }).getByRole('button', { name: `Open ${student}'s timetable` }).click();
+        const heading = page.getByRole('heading', { name: student, exact: true });
+        const back = page.getByRole('button', { name: 'Back to students', exact: true });
+        await expect(heading).toBeVisible();
+
+        await back.focus();
+        const fileInput = page.getByLabel(/^Choose a (different )?file$/);
+        for (let stop = 0; stop < 40 && !(await fileInput.evaluate(input => input === document.activeElement)); stop++) await page.keyboard.press('Tab');
+        await expect(fileInput).toBeFocused();
+        await expect(page.getByText('Choose a file', { exact: true })).toBeInViewport({ ratio: 1 });
+
+        // Back to the mouse: wheel up over the editor to its top, then down to its end.
+        const box = await page.getByRole('button', { name: 'Read timetable', exact: true }).boundingBox();
+        await page.mouse.move(box.x + box.width + 40, box.y + box.height / 2);
+        await page.mouse.wheel(0, -3000);
+        await expect(back).toBeInViewport({ ratio: 1 });
+        await expect(heading).toBeInViewport({ ratio: 1 });
+        await page.mouse.wheel(0, 4000);
+        await expect(page.getByRole('button', { name: 'Confirm timetable', exact: true })).toBeInViewport({ ratio: 1 });
+    });
+
     test('a teacher fills a timetable from an uploaded workbook, checks it and saves a draft', async ({ page }) => {
         // The reading route is answered here with a fixture, so no model is ever called.
         let sent = '';
