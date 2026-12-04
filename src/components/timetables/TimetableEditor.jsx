@@ -14,6 +14,8 @@ import { TIMETABLE_LIMITS, cleanTimetable } from '@/lib/schools/timetableValidat
 import { formatDisplayDateTime } from '@/utils/displayDate';
 import { fromIsoDate, toIsoDate } from '@/components/schools/schoolFormat';
 import TimetableGrid from './TimetableGrid';
+import TimetableUpload from './TimetableUpload';
+import { sameEntry } from './uploadFill';
 import { DAY_NAMES, DAY_SHORT, KIND_LABELS, KIND_OPTIONS, STATUS_BADGES, defaultRange, formatRange, rangePresets } from './timetableFormat';
 import shared from '@/styles/schoolsAdmin.module.css';
 import styles from '@/styles/timetables.module.css';
@@ -26,9 +28,10 @@ const snapshot = (cells, range) => JSON.stringify([Object.keys(cells).sort().map
 /**
  * Enter or check one student's Week A/B timetable at their school. Opens any saved
  * timetable, or an unsaved one passed in (such as an imported draft), and hands the
- * cleaned value to onSave with the chosen status.
+ * cleaned value to onSave with the chosen status. Periods can also be filled from an
+ * uploaded file of this student's timetable, as unsaved changes marked until they are saved.
  */
-const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], today, onSave, onDelete, onReload, onDirtyChange }) => {
+const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], today, studentName, onSave, onDelete, onReload, onDirtyChange }) => {
     const [cells, setCells] = useState(() => toCells(timetable?.entries));
     const [range, setRange] = useState(() => (timetable?.validFrom ? { validFrom: timetable.validFrom, validTo: timetable.validTo } : defaultRange(calendar, today)));
     const [baseline] = useState(() => snapshot(cells, range));
@@ -38,8 +41,11 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
     const [phoneDay, setPhoneDay] = useState(WEEKDAYS[0]);
     const [brush, setBrush] = useState('select');
     const [saving, setSaving] = useState(null);
+    const [readingFile, setReadingFile] = useState(false);
     const [error, setError] = useState('');
     const [conflict, setConflict] = useState(false);
+    // What the file put in each cell. A cell stays marked while it still holds that.
+    const [filled, setFilled] = useState(() => new Map());
     // Nothing changes while a save or delete is in flight, so no edit is lost when the saved version replaces this one.
     const busy = useRef(false);
     const editCells = updater => { if (!busy.current) setCells(updater); };
@@ -60,6 +66,7 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
     const selectedCell = selected?.week === week ? selected : null;
     const selectedEntry = selectedCell ? cells[entryKey(selectedCell)] : null;
     const selectedPeriod = selectedCell && periodsForWeekday(school, selectedCell.day).find(period => period.label === selectedCell.period);
+    const fromUpload = new Set([...filled].filter(([key, entry]) => sameEntry(cells[key], entry)).map(([key]) => key));
 
     const setKind = (cell, kind) => editCells(previous => {
         const key = entryKey(cell);
@@ -86,10 +93,14 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
 
     const copyAToB = () => {
         if (Object.values(cells).some(entry => entry.week === 'B') && !window.confirm('Replace everything in Week B with a copy of Week A?')) return;
+        if (busy.current) return;
         editCells(previous => toCells([
             ...Object.values(previous).filter(entry => entry.week === 'A'),
             ...Object.values(previous).filter(entry => entry.week === 'A').map(entry => ({ ...entry, week: 'B' })),
         ]));
+        // Copies of cells the file filled are still the file's, so they stay marked for checking.
+        const copied = Object.values(cells).filter(entry => entry.week === 'A' && fromUpload.has(entryKey(entry))).map(entry => ({ ...entry, week: 'B' }));
+        setFilled(previous => new Map([...previous, ...copied.map(entry => [entryKey(entry), entry])]));
         setWeek('B');
     };
     const fillClass = letter => editCells(previous => ({
@@ -99,6 +110,14 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
     const clearWeek = letter => {
         if (!window.confirm(`Clear every period in Week ${letter}? They will show as not entered.`)) return;
         editCells(previous => toCells(Object.values(previous).filter(entry => entry.week !== letter)));
+    };
+    // Fills from the file, keeping anything entered unless staff chose to replace it. Returns how many were filled.
+    const applyUpload = (entries, replace) => {
+        if (busy.current) return 0;
+        const changes = entries.filter(entry => (replace ? !sameEntry(cells[entryKey(entry)], entry) : !cells[entryKey(entry)]));
+        setCells(previous => ({ ...previous, ...Object.fromEntries(changes.map(entry => [entryKey(entry), entry])) }));
+        setFilled(previous => new Map([...previous, ...changes.map(entry => [entryKey(entry), entry])]));
+        return changes.length;
     };
     const removeStale = () => editCells(previous => toCells(Object.values(previous).filter(entry => !staleKeys.has(entryKey(entry)))));
 
@@ -121,7 +140,9 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
         if (Object.values(pendingDates).some(Boolean)) throw new Error('Finish typing each date as DD/MM/YYYY, or clear it.');
         if (!range.validFrom || !range.validTo) throw new Error('Choose the dates this timetable applies from and to.');
         if (stale.length) throw new Error('Remove the periods this school no longer has before saving.');
-        const value = cleanTimetable({ schoolId: school.id, ...range, status, source: timetable?.source, entries: Object.values(cells) });
+        // A save that includes anything still as the file filled it records the upload.
+        const source = fromUpload.size ? 'upload' : timetable?.source;
+        const value = cleanTimetable({ schoolId: school.id, ...range, status, source, entries: Object.values(cells) });
         // The server checks this too; checking here explains it before a round trip.
         const clash = otherTimetables.find(item => item.id !== timetable?.id && rangesOverlap(item, value));
         if (clash) throw new Error(`These dates overlap this student's other timetable for ${formatRange(clash)}. Change the dates of one of them.`);
@@ -140,6 +161,7 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
                     <span className={shared.hint}>Confirmed by {timetable.confirmedByEmail} on {formatDisplayDateTime(timetable.confirmedAt)}</span>
                 )}
                 {timetable?.updatedAt && <span className={shared.hint}>Last saved by {timetable.updatedByEmail} on {formatDisplayDateTime(timetable.updatedAt)}</span>}
+                {timetable?.source === 'upload' && <span className={shared.hint}>Filled from an uploaded file</span>}
             </div>
             <p className={styles.notice}>
                 <strong>Periods left as “Not entered” are never treated as free.</strong> Only Study and Tutored periods in a confirmed timetable count as available.
@@ -174,6 +196,10 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
                 )}
             </fieldset>
 
+            {hasPeriods && (
+                <TimetableUpload school={school} studentName={studentName} cells={cells} disabled={Boolean(saving)} onApply={applyUpload} onReadingChange={setReadingFile} />
+            )}
+
             <fieldset className={shared.fieldset}>
                 <legend>Periods</legend>
                 {!hasPeriods ? (
@@ -206,7 +232,7 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
                                 </div>
                                 <div className={styles.workArea}>
                                     <div className={styles.gridRegion}>
-                                        <TimetableGrid week={letter} school={school} cells={cells} selected={selected} phoneDay={phoneDay} hintId={hintId}
+                                        <TimetableGrid week={letter} school={school} cells={cells} fromUpload={fromUpload} selected={selected} phoneDay={phoneDay} hintId={hintId}
                                             onSelect={select} onActivate={activate} onSetKind={(cell, kind) => { select(cell); setKind(cell, kind); }} />
                                     </div>
                                     <div className={styles.cellPanel} aria-label="Selected period" role="region">
@@ -248,11 +274,12 @@ const TimetableEditor = ({ school, calendar, timetable, otherTimetables = [], to
             <div className={styles.footer}>
                 <p className={shared.hint} aria-live="polite">
                     {unset ? `${unset} ${unset === 1 ? 'period' : 'periods'} not entered.` : 'All periods entered.'}
+                    {fromUpload.size > 0 && ` ${fromUpload.size} from the file: check before saving.`}
                 </p>
                 <div className={shared.editorActions}>
-                    {timetable?.id && <Button color="tertiary-destructive" size="sm" iconLeading={Trash01} onPress={remove} isLoading={saving === 'delete'} isDisabled={Boolean(saving)}>Delete timetable</Button>}
-                    <Button color="secondary" size="sm" onPress={() => save('draft')} isLoading={saving === 'draft'} showTextWhileLoading isDisabled={Boolean(saving)}>Save draft</Button>
-                    <Button color="primary" size="sm" onPress={() => save('confirmed')} isLoading={saving === 'confirmed'} showTextWhileLoading isDisabled={Boolean(saving)}>Confirm timetable</Button>
+                    {timetable?.id && <Button color="tertiary-destructive" size="sm" iconLeading={Trash01} onPress={remove} isLoading={saving === 'delete'} isDisabled={Boolean(saving) || readingFile}>Delete timetable</Button>}
+                    <Button color="secondary" size="sm" onPress={() => save('draft')} isLoading={saving === 'draft'} showTextWhileLoading isDisabled={Boolean(saving) || readingFile}>Save draft</Button>
+                    <Button color="primary" size="sm" onPress={() => save('confirmed')} isLoading={saving === 'confirmed'} showTextWhileLoading isDisabled={Boolean(saving) || readingFile}>Confirm timetable</Button>
                 </div>
             </div>
         </fieldset>

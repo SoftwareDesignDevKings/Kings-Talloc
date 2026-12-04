@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { test, expect } from '@playwright/test';
 import { DateTime } from 'luxon';
 import { TEST_USERS } from '../../src/lib/security/testUsers';
@@ -7,6 +9,9 @@ import { clearFirestoreEmulator, seedSchoolCalendarInEmulator, seedSchoolInEmula
 const year = DateTime.now().setZone('Australia/Sydney').year;
 const studentEmail = 'student@kings.edu.au';
 const student = TEST_USERS[studentEmail].name;
+// A small workbook (sheet "Week A": Period / Start / Monday, then 1 / 08:40 / Ent Comp) and what the reader would return for it.
+const workbook = path.join(__dirname, 'fixtures', 'timetable-upload.xlsx');
+const extraction = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'timetable-extraction.json'), 'utf8'));
 const cell = (page, week, day, period) => page.getByRole('button', { name: new RegExp(`^Week ${week}, ${day}, ${period},`) });
 
 test.describe('Timetables @teacherOnly', () => {
@@ -59,5 +64,46 @@ test.describe('Timetables @teacherOnly', () => {
         await page.getByRole('button', { name: 'Back to students', exact: true }).click();
         await expect(row).toContainText('Confirmed');
         await expect(row).toContainText(`01/01/${year} – 31/12/${year}`);
+    });
+
+    test('a teacher fills a timetable from an uploaded workbook, checks it and saves a draft', async ({ page }) => {
+        // The reading route is answered here with a fixture, so no model is ever called.
+        let sent = '';
+        await page.route('**/api/timetables/extract', async route => {
+            sent = route.request().postDataBuffer()?.toString('utf8') || '';
+            await route.fulfill({ json: extraction });
+        });
+        await page.goto('/timetables');
+        await page.getByRole('row').filter({ hasText: studentEmail }).getByRole('button', { name: `Open ${student}'s timetable` }).click();
+        await expect(page.getByRole('heading', { name: student, exact: true })).toBeVisible();
+
+        await page.getByLabel(/^Choose a (different )?file$/).setInputFiles(workbook);
+        await page.getByRole('button', { name: 'Read timetable', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Read from timetable-upload.xlsx' })).toBeVisible();
+        // The workbook was turned into text in the browser before it was sent.
+        expect(sent).toContain('filename="timetable-upload.tsv"');
+        expect(sent).toContain('Sheet: Week A');
+        expect(sent).toContain('1\t08:40\tEnt Comp');
+        // The open student is named for the reader, by name only.
+        expect(sent).toMatch(/name="studentName"\r\n\r\nJohn Doe\r\n/);
+        expect(sent).not.toContain(studentEmail);
+        const result = page.getByRole('region', { name: 'What was read from the file' });
+        await expect(result.getByText('Doe, John', { exact: true })).toBeVisible();
+        await expect(result.getByText(student, { exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Not filled (1)' })).toBeVisible();
+        await expect(page.getByText('The Week B page was faint in places.')).toBeVisible();
+
+        await page.getByRole('button', { name: 'Fill the grid', exact: true }).click();
+        await expect(cell(page, 'A', 'Monday', 'Period 1')).toHaveAccessibleName(/: Study, Private Study, from file, not saved$/);
+        await expect(cell(page, 'A', 'Wednesday', 'Sport')).toHaveAccessibleName(/: Tutored, Enterprise Computing, from file, not saved$/);
+        await expect(cell(page, 'A', 'Tuesday', 'Period 1')).toHaveAccessibleName(/not entered$/);
+
+        await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+        await expect(page.getByText(`Draft saved. ${student}`)).toBeVisible();
+        await expect(page.getByText('Filled from an uploaded file')).toBeVisible();
+        // Saved, so nothing is marked as unsaved any more.
+        await expect(cell(page, 'A', 'Monday', 'Period 1')).toHaveAccessibleName(/: Study, Private Study$/);
+        await page.getByRole('tab', { name: /^Week B/ }).click();
+        await expect(cell(page, 'B', 'Friday', 'Period 2')).toHaveAccessibleName(/: Class, Maths$/);
     });
 });

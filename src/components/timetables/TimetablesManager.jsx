@@ -212,7 +212,8 @@ const TimetablesManager = () => {
                     </div>}
                     {!school ? <p className={shared.formError} role="alert">This student&apos;s school could not be found. Reload the page.</p> : (
                         <TimetableEditor key={timetable ? `${timetable.id}-${timetable.revision}` : 'new'} school={school} calendar={calendarFor(school)}
-                            timetable={timetable} otherTimetables={others} today={today} onSave={save} onDelete={remove} onReload={reload} onDirtyChange={setDirty} />
+                            timetable={timetable} otherTimetables={others} today={today} studentName={student.name}
+                            onSave={save} onDelete={remove} onReload={reload} onDirtyChange={setDirty} />
                     )}
                 </div>
             </div>

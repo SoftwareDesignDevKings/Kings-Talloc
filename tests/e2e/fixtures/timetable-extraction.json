@@ -1,0 +1,15 @@
+{
+    "name": "Doe, John",
+    "yearLevel": 10,
+    "singleWeek": false,
+    "entries": [
+        { "week": "A", "day": "monday", "period": "Period 1", "kind": "study", "label": "Private Study" },
+        { "week": "A", "day": "wednesday", "period": "Sport", "kind": "tutored", "label": "Enterprise Computing" },
+        { "week": "B", "day": "friday", "period": "Period 2", "kind": "class", "label": "Maths" }
+    ],
+    "unmapped": [
+        { "text": "Week A, Monday, Period 7, Drama", "reason": "Not a Monday period at this school." }
+    ],
+    "otherStudents": [],
+    "notes": ["The Week B page was faint in places."]
+}

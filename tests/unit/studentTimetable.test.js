@@ -166,6 +166,7 @@ describe('validation', () => {
             .toEqual({ schoolId: 'partner', validFrom: '2027-02-03', validTo: '2027-04-09', status: 'draft', source: 'manual',
                 entries: [entry('A', 'monday', 'Period 1', 'study', 'Study'), entry('B', 'friday', 'Period 3', 'class')] });
         expect(cleanTimetable(input({ status: 'confirmed' })).status).toBe('confirmed');
+        expect(cleanTimetable(input({ source: 'upload' })).source).toBe('upload');
         expect(cleanTimetable(input({ validTo: '2027-02-03', entries: [] })).entries).toEqual([]);
     });
 
@@ -176,7 +177,7 @@ describe('validation', () => {
         [input({ validFrom: '2027-04-10' }), 'cannot end before it starts'],
         [input({ validFrom: '2027-01-01', validTo: '2028-01-02' }), 'at most a year'],
         [input({ status: 'approved' }), 'either a draft or confirmed'],
-        [input({ source: 'upload' }), 'Unknown timetable source.'],
+        [input({ source: 'claude' }), 'Unknown timetable source.'],
         [input({ entries: 'all free' }), 'Invalid timetable periods.'],
         [input({ entries: Array.from({ length: 201 }, () => entry('A', 'monday', 'Period 1', 'study')) }), 'Invalid timetable periods.'],
         [input({ entries: [entry('C', 'monday', 'Period 1', 'study')] }), 'Week A or B'],
