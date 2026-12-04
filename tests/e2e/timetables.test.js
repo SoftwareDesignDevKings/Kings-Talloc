@@ -13,13 +13,15 @@ const student = TEST_USERS[studentEmail].name;
 const workbook = path.join(__dirname, 'fixtures', 'timetable-upload.xlsx');
 const extraction = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'timetable-extraction.json'), 'utf8'));
 const cell = (page, week, day, period) => page.getByRole('button', { name: new RegExp(`^Week ${week}, ${day}, ${period},`) });
+const school = { name: 'E2E Partner High', calendarId: 'e2e-calendar', firstWeekLetters: [{ year, term: 1, letter: 'A' }], weekOverrides: {} };
+const time = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 test.describe('Timetables @teacherOnly', () => {
     test.beforeEach(async () => {
         await clearFirestoreEmulator();
         await seedSchoolCalendarInEmulator('e2e-calendar', { name: `E2E calendar ${year}`, year, terms: [{ term: 1, start: `${year}-01-01`, end: `${year}-12-31` }] });
         await seedSchoolInEmulator('e2e-school', {
-            name: 'E2E Partner High', calendarId: 'e2e-calendar', firstWeekLetters: [{ year, term: 1, letter: 'A' }], weekOverrides: {},
+            ...school,
             bellTimes: { periods: [{ label: 'Period 1', start: '08:40', end: '09:40' }, { label: 'Period 2', start: '09:40', end: '10:40' }],
                 weekdays: { wednesday: [{ label: 'Period 1', start: '09:30', end: '10:30' }, { label: 'Sport', start: '13:00', end: '15:00' }] } },
         });
@@ -64,6 +66,34 @@ test.describe('Timetables @teacherOnly', () => {
         await page.getByRole('button', { name: 'Back to students', exact: true }).click();
         await expect(row).toContainText('Confirmed');
         await expect(row).toContainText(`01/01/${year} – 31/12/${year}`);
+    });
+
+    test('the editor scrolls with the mouse wheel, also over the week grid', async ({ page }) => {
+        // Ten periods make the editor taller than the window. Scrolling an element into view works even
+        // when nothing can scroll, so this turns the wheel as a person would: on a desktop, and in a narrow
+        // window, where each box in the page area keeps its scrolling to itself.
+        await seedSchoolInEmulator('e2e-school', { ...school, bellTimes: { periods: Array.from({ length: 10 }, (_, index) => ({
+            label: `Period ${index + 1}`, start: time(480 + index * 40), end: time(520 + index * 40) })) } });
+        for (const width of [1280, 679]) {
+            await page.setViewportSize({ width, height: 720 });
+            await page.goto('/timetables');
+            await page.getByRole('row').filter({ hasText: studentEmail }).getByRole('button', { name: `Open ${student}'s timetable` }).click();
+            const heading = page.getByRole('heading', { name: student, exact: true });
+            const saveDraft = page.getByRole('button', { name: 'Save draft', exact: true });
+            const monday = cell(page, 'A', 'Monday', 'Period 1');
+            await expect(heading).toBeVisible();
+
+            // Wheel the week into view from above it, then turn the wheel over one of its periods.
+            const headingBox = await heading.boundingBox();
+            await page.mouse.move(headingBox.x + 10, headingBox.y + headingBox.height / 2);
+            await page.mouse.wheel(0, (await monday.boundingBox()).y - headingBox.y - 40);
+            await expect(monday).toBeInViewport();
+            await expect(saveDraft).not.toBeInViewport();
+            const box = await monday.boundingBox();
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.wheel(0, 2000);
+            await expect(saveDraft).toBeInViewport();
+        }
     });
 
     test('a teacher fills a timetable from an uploaded workbook, checks it and saves a draft', async ({ page }) => {

@@ -30,7 +30,8 @@
 .brushes { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .brushLabel { font-size: .875rem; font-weight: 500; color: var(--uui-color-text-secondary); }
 .workArea { display: grid; grid-template-columns: minmax(0, 1fr) 260px; align-items: start; gap: 16px; }
-.gridRegion { min-width: 0; overflow-x: auto; }
+/* Scrolls sideways only, so an up or down wheel or swipe over the week moves the editor. */
+.gridRegion { min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-y: auto; }
 .cellPanel { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--uui-color-border-secondary); border-radius: 8px; position: sticky; top: 0; }
 .cellPanel h4 { margin: 0; font-size: .875rem; font-weight: 600; color: var(--uui-color-text-primary); }
 .cellPanelPeriod { margin: -8px 0 0; font-size: .875rem; color: var(--uui-color-text-secondary); }
