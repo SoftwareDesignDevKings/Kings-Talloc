@@ -47,7 +47,7 @@ test.describe('Timetables @teacherOnly', () => {
         await expect(cell(page, 'A', 'Friday', 'Period 2')).toHaveAccessibleName(/: Class$/);
         await page.getByRole('button', { name: 'Copy Week A to Week B', exact: true }).click();
         await expect(cell(page, 'B', 'Monday', 'Period 1')).toHaveAccessibleName(/: Study$/);
-        await expect(page.getByText('Every period is entered.')).toBeVisible();
+        await expect(page.getByText('All periods entered.')).toBeVisible();
 
         await page.getByRole('button', { name: 'Save draft', exact: true }).click();
         await expect(page.getByText(`Draft saved. ${student}`)).toBeVisible();
