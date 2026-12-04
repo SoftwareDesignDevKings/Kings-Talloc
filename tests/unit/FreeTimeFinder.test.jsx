@@ -107,7 +107,6 @@ test('the filters ask for the school, the coming Sydney week at the weekend, the
     expect(finderCalls()[0]).toEqual({ schoolId: 'partner', week: '2027-02-08', free: 'both' });
     expect(screen.getByText('8 – 12 Feb 2027')).toBeInTheDocument();
     expect(screen.getByText('Term 1, Week 2 · Week B')).toBeInTheDocument();
-    expect(screen.getByText('One school at a time, as each has its own terms and bell times.')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Year level'), { target: { value: '12' } });
     await waitFor(() => expect(finderCalls().at(-1)).toEqual({ schoolId: 'partner', week: '2027-02-08', free: 'both', year: '12' }));

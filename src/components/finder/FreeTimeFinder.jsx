@@ -220,7 +220,6 @@ const FreeTimeFinder = () => {
         <div className={shared.container}>
             <header className={shared.header}>
                 <h2>Free Time Finder</h2>
-                <p>See which periods a group of students are free together, with the tutors who could take them, then book one. Only confirmed timetables count.</p>
             </header>
 
             <TableCard.Root className={styles.card}>
@@ -230,7 +229,6 @@ const FreeTimeFinder = () => {
                             onSelectionChange={changeSchool} items={schools.map(item => ({ id: item.id, label: item.name }))}>
                             {item => <Select.Item id={item.id} label={item.label} />}
                         </Select>
-                        <p className={shared.hint}>One school at a time, as each has its own terms and bell times.</p>
                     </div>
                     <div className={styles.weekPicker} role="group" aria-labelledby="finderWeekLabel">
                         <span id="finderWeekLabel" className={shared.fieldLabel}>Week</span>
@@ -304,7 +302,7 @@ const FreeTimeFinder = () => {
                                     <FinderGrid week={current.week} slots={slots} total={total} selectedId={selectedId} shownDay={shownDay}
                                         compact={compact} onSelect={select} onShowDay={setPhoneDay} />
                                 </div>
-                                <p className={shared.hint}>{gridHint(compact)}</p>
+                                <p className="visually-hidden">{gridHint(compact)}</p>
                             </div>
                             <div className={styles.bestColumn}>
                                 <h3 className={styles.sectionTitle} id="bestTimesHeading">Best times</h3>
@@ -320,10 +318,7 @@ const FreeTimeFinder = () => {
                                             </li>
                                         ))}
                                     </ol>
-                                    <p className={shared.hint}>
-                                        Most students free together first, then times an eligible tutor is free. Periods already under way are left out.
-                                        {current.bestTimesTotal > best.length && ` Showing the best ${best.length} of ${current.bestTimesTotal} times.`}
-                                    </p>
+                                    {current.bestTimesTotal > best.length && <p className={shared.hint}>{`Top ${best.length} of ${current.bestTimesTotal}.`}</p>}
                                 </> : <p className={shared.hint}>None of these students is free in any period still to come this week.</p>}
                             </div>
                         </div>
@@ -332,7 +327,7 @@ const FreeTimeFinder = () => {
                             onBook={bookProposal} loading={loading} notice={planNotice} onStale={load}
                             filters={{ ...filters, minGroup: String(minGroup) }} resetKey={plan ? current : null} />}
                         {selected ? <SlotDetail ref={detailHeading} slot={selected} total={total} students={students} tutorDays={current.tutorDays} onBook={openBooking} />
-                            : <p className={styles.notice}>Choose a period or one of the best times to see who is free, who is not and why, and which tutors could take them.</p>}
+                            : <p className={styles.notice}>Select a period for details.</p>}
                     </>}
                 </div>
             </TableCard.Root>

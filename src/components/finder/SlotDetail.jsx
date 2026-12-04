@@ -157,7 +157,6 @@ const SlotDetail = forwardRef(({ slot, total, students, tutorDays, onBook }, hea
                             Book this time
                         </Button>
                     </div>
-                    <p className={shared.hint}>Opens the usual event form with these details filled in. Nothing is saved until you add the event there.</p>
                 </>}
             </div>
         </section>
