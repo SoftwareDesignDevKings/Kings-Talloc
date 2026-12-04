@@ -2,7 +2,7 @@ import FreeTimeFinder from '@/components/finder/FreeTimeFinder';
 import { getRequiredAdminOrTeacherSession } from '@/lib/security/serverAuth';
 import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Free Time Finder' };
+export const metadata = { title: 'Session Planner' };
 
 export default async function FinderPage() {
     const { error } = await getRequiredAdminOrTeacherSession();
