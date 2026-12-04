@@ -166,6 +166,25 @@ test('only explicit admin recreation clears revocation; old cookies stay invalid
     expect(await getCurrentAccount(student, '')).toBeNull();
     expect(await getCurrentAccount(student, user.authVersion)).not.toBeNull();
 });
+test('admins link a student to an existing school and year level without signing them out', async () => {
+    mockDocuments.set('schools/partner', { name: 'Partner High' });
+    expect((await saveAccount(request(edit(student, { schoolId: 'partner', yearLevel: 10 })))).status).toBe(200);
+    expect(mockDocuments.get(`users/${student}`)).toMatchObject({ schoolId: 'partner', yearLevel: 10, authVersion: '' });
+    expect(mockRevoke).not.toHaveBeenCalled();
+    // Clients that omit the fields leave the link alone; null clears it.
+    await saveAccount(request(edit(student)));
+    expect(mockDocuments.get(`users/${student}`)).toMatchObject({ schoolId: 'partner', yearLevel: 10 });
+    await saveAccount(request(edit(student, { schoolId: null, yearLevel: null })));
+    expect(mockDocuments.get(`users/${student}`)).not.toHaveProperty('schoolId');
+    expect(mockDocuments.get(`users/${student}`)).not.toHaveProperty('yearLevel');
+});
+test.each([
+    [{ schoolId: 'missing' }, 409], [{ schoolId: '../users/admin' }, 400], [{ schoolId: 'partner', yearLevel: 13 }, 400], [{ yearLevel: '10' }, 400],
+])('invalid school links are rejected without changing the account %#', async (link, status) => {
+    mockDocuments.set('schools/partner', { name: 'Partner High' });
+    expect((await saveAccount(request(edit(student, link)))).status).toBe(status);
+    expect(mockDocuments.get(`users/${student}`)).toEqual(profile(student, 'student'));
+});
 test('calendar links store only a new private key, reuse it safely and reject exposed legacy keys', async () => {
     mockSession.user = { email: student, defaultRole: 'student', userRoles: [] };
     const legacy = 'a'.repeat(64);
