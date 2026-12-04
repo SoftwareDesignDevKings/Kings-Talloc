@@ -69,7 +69,7 @@ describe('editing a session that already has a Teams meeting', () => {
     test('a time change still updates the Teams meeting', async () => {
         updateTeamsMeeting.mockResolvedValue({});
         await calendarEventHandleTeamsMeetingUpdate(saved, { ...saved, end: new Date('2027-04-06T06:30Z') }, { addAlert: jest.fn() });
-        expect(updateTeamsMeeting).toHaveBeenCalledWith('organiser-event-id', 'Maths', '', saved.start.toISOString(), '2027-04-06T06:30:00.000Z', ['student@example.edu', 'tutor@example.edu'], null);
+        expect(updateTeamsMeeting).toHaveBeenCalledWith('organiser-event-id', 'Maths', '', saved.start.toISOString(), '2027-04-06T06:30:00.000Z', ['student@example.edu', 'tutor@example.edu'], null, { occurrenceStart: saved.start });
     });
 
     test('a meeting organised by someone else gives a short warning, not an error', async () => {
