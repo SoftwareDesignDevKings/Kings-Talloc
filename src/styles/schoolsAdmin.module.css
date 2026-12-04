@@ -45,7 +45,11 @@
 .tableSummary { padding: 12px 16px; border-top: 1px solid var(--uui-color-border-secondary); color: var(--uui-color-text-tertiary); font-size: .75rem; }
 
 /* Forms */
+/* Positioned, so the screen-reader-only labels and the hidden file input inside scroll and clip with
+   the form. Otherwise they sit outside it, in the page area, and focusing one scrolls the page area
+   itself, which no wheel can scroll back. */
 .editor {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 20px;
