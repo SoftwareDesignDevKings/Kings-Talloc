@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Tallocc application is deployed on Vercel and accessible via the official domain:
+The Talloc application is deployed on Vercel and accessible via the official domain:
 
 > [!IMPORTANT]
 > **Production URL:** https://talloc.kings.edu.au/
@@ -29,8 +29,10 @@ The Tallocc application is deployed on Vercel and accessible via the official do
 **Google Account:** computing@kings.edu.au
 
 > [!TIP]
-> For local development, use `npm run dev:emulator` to run the Firebase emulator instead of connecting to the production database.
+> For local development, use `npm run dev:emulator` to start the Firebase emulators and the development server together. Development runs always connect to the emulators; see the README for when a local run can reach production.
 > AI generated shell script to run both firebase emulator and development server in `devEmulator.sh`.
+>
+> Production Firestore rules are published by CI after a successful `main` run; see [firestore-rules-deployment.md](firestore-rules-deployment.md).
 
 ### 3. reCAPTCHA App Check
 reCAPTCHA to verify that requests originate from the deployed frontend `talloc.kings.edu.au`. 
