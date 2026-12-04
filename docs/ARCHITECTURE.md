@@ -189,10 +189,8 @@ Calendar data is read in the browser with Firestore listeners (`src/firestore/fi
 | File | Used for |
 |------|----------|
 | `firebase/firestore.rules` | Strict rules. Roles are read from the `users` document, and calendar collections cannot be written by clients. |
-| `firebase/firestore.compat.rules` | Compatibility stage used during the scheduling migration |
-| `firebase/firestore.emulator.rules` | Local development emulator only. Allows all reads and writes. |
 
-CI publishes either the compatibility or the strict stage after a successful `main` run. Stage selection, release ordering and rollback are described in [firestore-rules-deployment.md](firestore-rules-deployment.md). The workflow publishes rules only; `firebase/firestore.indexes.json` is not deployed by it.
+CI publishes `firebase/firestore.rules` after a successful `main` run. The local emulators and browser tests use the same file. Release ordering and rollback are described in [firestore-rules-deployment.md](firestore-rules-deployment.md). The workflow publishes rules only; `firebase/firestore.indexes.json` is not deployed by it.
 
 ---
 

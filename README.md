@@ -74,7 +74,7 @@ When `NODE_ENV` is `development` (as it is under `npm run dev`), the app connect
 | `npm run dev:emulator` | Runs `devEmulator.sh`. Starts the Firestore and Auth emulators with `firebase/firebase.emulator.json` and project `demo-talloc`, waits for them, then runs `npm run dev`. |
 | `npm run dev` | Starts only the Next.js dev server. It still points at the emulator hosts above, so start the emulators yourself first. |
 
-`firebase/firebase.emulator.json` uses `firebase/firestore.emulator.rules`, which allows all reads and writes. Use `npm run test:firebase` to check the real rules.
+`firebase/firebase.emulator.json` uses the production rules in `firebase/firestore.rules`, so local runs and browser tests behave as production does. Test fixtures seed the emulator with its admin token.
 
 `devEmulator.sh` and the e2e scripts use the project ID `demo-talloc`. Set `NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-talloc` locally to match.
 
@@ -171,8 +171,8 @@ npx playwright test tests/e2e/request-notifications.test.js --project=admin-test
 - **Linting**: ESLint checks on every push/PR
 - **Testing**: Jest unit tests, Firebase emulator rules and transaction tests, and Playwright browser tests
 - **Deployment**: Automatic deployment to Vercel on pushes to `main`
-- **Firestore rules**: After successful `main` CI, deploy and verify the selected rules stage
-  (`firebase/firestore.compat.rules` or `firebase/firestore.rules`) using a dedicated, keyless Google identity. Complete the
+- **Firestore rules**: After successful `main` CI, deploy and verify `firebase/firestore.rules`
+  using a dedicated, keyless Google identity. Complete the
   [one-time connection](docs/firestore-rules-deployment.md) before enabling the workflow.
   That guide also covers Vercel release ordering, emergency console edits, and rollback.
 
